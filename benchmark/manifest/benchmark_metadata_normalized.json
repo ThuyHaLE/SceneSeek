@@ -1,0 +1,544 @@
+{
+  "benchmark_version": "0.1",
+  "schema_version": "0.2",
+  "kaggle_url_template": "https://www.kaggle.com/datasets/{slug}",
+
+  "scope": {
+    "num_groups": 34,
+    "num_videos": 1439,
+    "num_transcripts": 1438,
+    "failed_videos": ["L25_V029.mp4"],
+    "failure_note": "L25_V029.mp4 (group L25-a) bị lỗi file nên không tạo được transcript; vì vậy có 1438 transcript cho 1439 video.",
+    "keyframe_csv_in_scope": 1471,
+    "keyframe_csv_without_video": 32,
+    "resources_summary": {
+      "whisper_gpu_time_hours": 8.53,
+      "llm_execution_time_hours": 15.95,
+      "llm_cost_usd": 356.889,
+      "note": "Tổng hợp từ stages.<id>.resources (stage 02, 04 đến 08). Thời gian LLM có gồm sleep giữa các lần gọi API nên chỉ mang tính tham khảo."
+    },
+    "note": "Chỉ dùng một phần dataset gốc của AIC 2023 và AIC 2025."
+  },
+
+  "definitions": {
+    "status_values": {
+      "success": "Xử lý thành công toàn bộ.",
+      "partial": "Chỉ một phần event thành công. Không áp dụng cho correct_status ở cấp video (ép success).",
+      "failed": "Thất bại hoàn toàn.",
+      "skipped": "Cố ý bỏ qua (ví dụ tin tức thời sự tổng hợp không tóm tắt/trích keywords toàn transcript)."
+    },
+    "event_tag_values": {
+      "content": "Nội dung chính của video. Chỉ tag này được xử lý từ 04_corrected trở đi.",
+      "intro/outro": "Phần mở đầu hoặc kết thúc.",
+      "ads": "Quảng cáo."
+    },
+    "terms": {
+      "segment": "Một đoạn lời thoại do Whisper tạo ra, gồm start, end, text.",
+      "event": "Nhóm một hoặc nhiều segment liền mạch về nội dung, ví dụ một mẩu tin trong bản tin tổng hợp, một giai đoạn của chương trình thực tế hoặc một công đoạn trong chương trình nấu ăn.",
+      "group": "Một phần upload trên Kaggle (ví dụ L26-b). Hậu tố a-e chỉ là tên phần upload, không có trong tên file video.",
+      "news_digest": "Nhóm video tin tức thời sự tổng hợp (L01 đến L22-a). Với nhóm này, các trường transcript_summary và transcript_keywords được bỏ qua.",
+      "rtf": "Real-time factor của lần chạy Whisper (thời gian xử lý chia cho thời lượng audio)."
+    },
+    "path_placeholders": {
+      "video_id": "ID video, ví dụ L01_V001. Cũng là key khi join metadata giữa các stage.",
+      "video_prefix_upper": "Phần trước _V của video_id, ví dụ L21 (không có hậu tố a-e).",
+      "video_prefix_lower": "video_prefix_upper viết thường, ví dụ l21."
+    },
+    "units": "Đơn vị nằm trong tên field: size_gb dùng cho video gốc, size_mb dùng cho các dataset còn lại.",
+    "resources": {
+      "compute": "gpu (chạy Whisper) hoặc llm_api (gọi API LLM).",
+      "execution_time_hours": "Thời gian chạy toàn bộ stage, tính bằng giờ, làm tròn 2 chữ số (0.09 giờ khoảng 5.5 phút).",
+      "execution_time_includes_sleep": "true nếu thời gian có gồm sleep giữa các lần gọi API để tránh lỗi rate limit. Khi đó con số chỉ mang tính tham khảo, không phản ánh thời gian xử lý thực.",
+      "cost_usd": "Chi phí gọi API (USD); null nếu không áp dụng hoặc chưa ghi nhận.",
+      "missing": "Stage không có khối resources là chưa đo hoặc không áp dụng (dữ liệu gốc, dữ liệu gán hoặc chỉnh sửa thủ công)."
+    }
+  },
+
+  "groups": {
+    "L01":   {"slug": "halett/videos-l01-zip", "prefix": "L01", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 31, "size_gb": 5.28, "keyframe_source": "aic23-b1", "num_keyframe_csv": 31},
+    "L02":   {"slug": "halett/videos-l02-zip", "prefix": "L02", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 31, "size_gb": 5.87, "keyframe_source": "aic23-b1", "num_keyframe_csv": 31},
+    "L03":   {"slug": "halett/videos-l03-zip", "prefix": "L03", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 30, "size_gb": 5.34, "keyframe_source": "aic23-b1", "num_keyframe_csv": 30},
+    "L04":   {"slug": "halett/videos-l04-zip", "prefix": "L04", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 30, "size_gb": 5.90, "keyframe_source": "aic23-b1", "num_keyframe_csv": 30},
+    "L05":   {"slug": "halett/videos-l05-zip", "prefix": "L05", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 31, "size_gb": 5.74, "keyframe_source": "aic23-b1", "num_keyframe_csv": 31},
+    "L06":   {"slug": "halett/videos-l06-zip", "prefix": "L06", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 31, "size_gb": 6.67, "keyframe_source": "aic23-b1", "num_keyframe_csv": 31},
+    "L07":   {"slug": "halett/videos-l07-zip", "prefix": "L07", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 31, "size_gb": 4.88, "keyframe_source": "aic23-b1", "num_keyframe_csv": 31},
+    "L08":   {"slug": "halett/videos-l08-zip", "prefix": "L08", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 30, "size_gb": 5.42, "keyframe_source": "aic23-b1", "num_keyframe_csv": 30},
+    "L09":   {"slug": "halett/videos-l09-zip", "prefix": "L09", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 29, "size_gb": 5.63, "keyframe_source": "aic23-b1", "num_keyframe_csv": 29},
+    "L10":   {"slug": "halett/videos-l10-zip", "prefix": "L10", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 29, "size_gb": 6.64, "keyframe_source": "aic23-b1", "num_keyframe_csv": 29},
+    "L11":   {"slug": "halett/videos-l11-zip", "prefix": "L11", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 30, "size_gb": 4.38, "keyframe_source": "aic23-b1", "num_keyframe_csv": 30},
+    "L12":   {"slug": "halett/videos-l12-zip", "prefix": "L12", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 30, "size_gb": 5.17, "keyframe_source": "aic23-b1", "num_keyframe_csv": 30},
+    "L13":   {"slug": "halett/videos-l13-zip", "prefix": "L13", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 30, "size_gb": 4.22, "keyframe_source": "aic23-b2", "num_keyframe_csv": 30},
+    "L14":   {"slug": "halett/videos-l14-zip", "prefix": "L14", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 27, "size_gb": 4.50, "keyframe_source": "aic23-b2", "num_keyframe_csv": 27},
+    "L15":   {"slug": "halett/videos-l15-zip", "prefix": "L15", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 31, "size_gb": 4.01, "keyframe_source": "aic23-b2", "num_keyframe_csv": 31},
+    "L16":   {"slug": "halett/videos-l16-zip", "prefix": "L16", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 31, "size_gb": 4.75, "keyframe_source": "aic23-b2", "num_keyframe_csv": 31},
+    "L17":   {"slug": "halett/videos-l17-zip", "prefix": "L17", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 28, "size_gb": 3.64, "keyframe_source": "aic23-b2", "num_keyframe_csv": 28},
+    "L18":   {"slug": "halett/videos-l18-zip", "prefix": "L18", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 29, "size_gb": 5.17, "keyframe_source": "aic23-b2", "num_keyframe_csv": 29},
+    "L19":   {"slug": "halett/videos-l19-zip", "prefix": "L19", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 30, "size_gb": 3.23, "keyframe_source": "aic23-b2", "num_keyframe_csv": 30},
+    "L20":   {"slug": "halett/videos-l20-zip", "prefix": "L20", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 29, "size_gb": 4.10, "keyframe_source": "aic23-b2", "num_keyframe_csv": 29},
+    "L21-a": {"slug": "thuyhalt/videos-l21-a", "prefix": "L21", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 29, "size_gb": 3.38, "keyframe_source": "aic25-b1", "num_keyframe_csv": 29},
+    "L22-a": {"slug": "thuyhalt/videos-l22-a", "prefix": "L22", "topic": "Tin tức thời sự", "is_news_digest": true, "num_videos": 31, "size_gb": 4.15, "keyframe_source": "aic25-b1", "num_keyframe_csv": 31},
+    "L23-a": {"slug": "thuyhalt/videos-l23-a", "prefix": "L23", "topic": "Giải đua xe đạp", "is_news_digest": false, "num_videos": 25, "size_gb": 2.04, "keyframe_source": "aic25-b1", "num_keyframe_csv": 25},
+    "L24-a": {"slug": "thuyhalt/videos-l24-a", "prefix": "L24", "topic": "Hội thi múa lân", "is_news_digest": false, "num_videos": 43, "size_gb": 5.80, "keyframe_source": "aic25-b1", "num_keyframe_csv": 43},
+    "L25-a": {"slug": "thuyhalt/videos-l25-a", "prefix": "L25", "topic": "Ôn thi tốt nghiệp Trung học phổ thông online", "is_news_digest": false, "num_videos": 56, "size_gb": 8.09, "keyframe_source": "aic25-b1", "num_keyframe_csv": 88},
+    "L26-a": {"slug": "thuyhalt/videos-l26-a", "prefix": "L26", "topic": "Món ngon mỗi ngày", "is_news_digest": false, "num_videos": 99, "size_gb": 6.59, "keyframe_source": "aic25-b1", "num_keyframe_csv": 99},
+    "L26-b": {"slug": "thuyhalt/videos-l26-b", "prefix": "L26", "topic": "Món ngon mỗi ngày", "is_news_digest": false, "num_videos": 100, "size_gb": 6.84, "keyframe_source": "aic25-b1", "num_keyframe_csv": 100},
+    "L26-c": {"slug": "thuyhalt/videos-l26-c", "prefix": "L26", "topic": "Món ngon mỗi ngày", "is_news_digest": false, "num_videos": 100, "size_gb": 6.90, "keyframe_source": "aic25-b1", "num_keyframe_csv": 100},
+    "L26-d": {"slug": "thuyhalt/videos-l26-d", "prefix": "L26", "topic": "Món ngon mỗi ngày", "is_news_digest": false, "num_videos": 100, "size_gb": 6.77, "keyframe_source": "aic25-b1", "num_keyframe_csv": 100},
+    "L26-e": {"slug": "thuyhalt/videos-l26-e", "prefix": "L26", "topic": "Món ngon mỗi ngày", "is_news_digest": false, "num_videos": 99, "size_gb": 6.94, "keyframe_source": "aic25-b1", "num_keyframe_csv": 99},
+    "L27-a": {"slug": "thuyhalt/videos-l27-a", "prefix": "L27", "topic": "Việt Nam đi là ghiền", "is_news_digest": false, "num_videos": 16, "size_gb": 2.54, "keyframe_source": "aic25-b1", "num_keyframe_csv": 16},
+    "L28-a": {"slug": "thuyhalt/videos-l28-a", "prefix": "L28", "topic": "Từ Mê Kông đến Cửu Long", "is_news_digest": false, "num_videos": 24, "size_gb": 7.27, "keyframe_source": "aic25-b1", "num_keyframe_csv": 24},
+    "L29-a": {"slug": "thuyhalt/videos-l29-a", "prefix": "L29", "topic": "Xuôi dòng Mê Kông", "is_news_digest": false, "num_videos": 23, "size_gb": 6.77, "keyframe_source": "aic25-b1", "num_keyframe_csv": 23},
+    "L30-a": {"slug": "thuyhalt/videos-l30-a", "prefix": "L30", "topic": "Những điều nhỏ bé", "is_news_digest": false, "num_videos": 96, "size_gb": 4.14, "keyframe_source": "aic25-b1", "num_keyframe_csv": 96}
+  },
+
+  "stages": {
+    "00_raw_videos": {
+      "order": 0,
+      "track": "source",
+      "kind": "data",
+      "legacy_id": "00_raw_videos",
+      "description": "Video gốc từ ban tổ chức, không chỉnh sửa.",
+      "inputs": [],
+      "inherits_from": null,
+      "adds_fields": {},
+      "slug": "see groups.<group>.slug",
+      "version": "latest",
+      "pinned_version": 1,
+      "format": "mp4",
+      "model": null,
+      "size_gb": 178.76,
+      "num_files": 1439,
+      "paths": {
+        "video_mp4": "video/{video_id}.mp4"
+      },
+      "path_overrides": [
+        {
+          "groups": ["L21-a", "L22-a", "L23-a", "L24-a", "L25-a", "L26-a", "L26-b", "L26-c", "L26-d", "L26-e", "L27-a", "L28-a", "L29-a", "L30-a"],
+          "video_mp4": "Videos_{video_prefix_upper}/video/{video_id}.mp4"
+        }
+      ],
+      "notes": [
+        "Tên file có dạng L{nn}_V{nnn}.mp4.",
+        "Dung lượng và số video của từng group nằm trong mục groups."
+      ]
+    },
+
+    "aux_map_keyframes": {
+      "order": 0,
+      "track": "keyframes",
+      "kind": "aux",
+      "legacy_id": "00_map_keyframes",
+      "description": "Metadata keyframe gốc từ ban tổ chức, không chỉnh sửa. Dữ liệu đến từ hai cuộc thi AIC 2023 và AIC 2025 nên được chia thành 3 nhóm.",
+      "inputs": [],
+      "inherits_from": null,
+      "adds_fields": {},
+      "slug": "halett/map-keyframes",
+      "version": "latest",
+      "pinned_version": 1,
+      "format": "csv",
+      "model": null,
+      "size_mb": 8.25,
+      "num_files": 1599,
+      "num_files_in_scope": 1471,
+      "sources": {
+        "aic23-b1": {
+          "num_files": 363,
+          "num_files_in_scope": 363,
+          "groups": ["L01", "L02", "L03", "L04", "L05", "L06", "L07", "L08", "L09", "L10", "L11", "L12"],
+          "keyframe_csv": "map-keyframes-aic23-b1/map-keyframes/{video_id}.csv"
+        },
+        "aic23-b2": {
+          "num_files": 363,
+          "num_files_in_scope": 235,
+          "num_files_out_of_scope": 128,
+          "groups": ["L13", "L14", "L15", "L16", "L17", "L18", "L19", "L20"],
+          "out_of_scope_ids": ["L21", "L22", "L23", "L24"],
+          "keyframe_csv": "map-keyframes-aic23-b2/map-keyframes/{video_id}.csv",
+          "note": "L21 đến L24 của AIC23 có trong dữ liệu gốc nhưng không thuộc phạm vi dùng; không nhầm với L21-a đến L24-a của AIC25."
+        },
+        "aic25-b1": {
+          "num_files": 873,
+          "num_files_in_scope": 873,
+          "num_files_without_video": 32,
+          "groups": ["L21-a", "L22-a", "L23-a", "L24-a", "L25-a", "L26-a", "L26-b", "L26-c", "L26-d", "L26-e", "L27-a", "L28-a", "L29-a", "L30-a"],
+          "keyframe_csv": "map-keyframes-aic25-b1/map-keyframes/{video_id}.csv",
+          "note": "L25-a có 88 CSV metadata nhưng chỉ có 56 video tương ứng; 32 CSV không có video đi kèm."
+        }
+      },
+      "notes": [
+        "Số CSV của từng group nằm ở groups.<group>.num_keyframe_csv."
+      ]
+    },
+
+    "01_whisper": {
+      "order": 1,
+      "track": "transcript",
+      "kind": "data",
+      "legacy_id": "01_whisper",
+      "description": "Bản chép lời (transcript) của từng video, tạo bằng Whisper-large-v3 của OpenAI.",
+      "inputs": ["00_raw_videos"],
+      "inherits_from": null,
+      "adds_fields": {
+        "video": "ID video (video_id), dùng làm key khi tạo metadata.",
+        "language": "Ngôn ngữ do Whisper phát hiện.",
+        "duration": "Thời lượng video.",
+        "rtf": "Real-time factor của lần chạy.",
+        "model": "Tên model đã chạy.",
+        "segments": "Danh sách segment.",
+        "segments[].start": "Thời điểm bắt đầu segment.",
+        "segments[].end": "Thời điểm kết thúc segment.",
+        "segments[].text": "Nội dung lời thoại của segment."
+      },
+      "slug": "halett/collected-video-transcripts",
+      "version": "latest",
+      "pinned_version": 4,
+      "format": "json",
+      "model": "openai/whisper-large-v3",
+      "size_mb": 1054.72,
+      "resources": {
+        "compute": "gpu",
+        "execution_time_hours": 8.53,
+        "cost_usd": null
+      },
+      "num_files": 1438,
+      "num_files_by_type": {
+        "transcript_json": 1438,
+        "merged_transcript_json": 34,
+        "hf_repo_meta": 34
+      },
+      "paths": {
+        "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json",
+        "merged_transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/all_transcripts.json",
+        "hf_repo_meta": "videos-{video_prefix_lower}-whisper/__huggingface_repos__.json"
+      },
+      "failed_videos": ["L25_V029.mp4"],
+      "notes": [
+        "Số file theo type (1438 + 34 + 34) tính trên các group; mỗi group có 1 file merged và 1 file hf_repo_meta.",
+        "Dung lượng gốc ghi 1.03 GB; đổi sang MB theo hệ 1024 (1.03 x 1024)."
+      ]
+    },
+
+    "aux_whisper_metadata": {
+      "order": 1,
+      "track": "transcript",
+      "kind": "aux",
+      "legacy_id": "01_whisper_metadata",
+      "description": "Metadata tổng hợp của tất cả Whisper transcript theo key 'video': thông tin mức video và danh sách segment ghi nhận tại thời điểm chạy Whisper.",
+      "inputs": ["01_whisper"],
+      "inherits_from": null,
+      "adds_fields": {},
+      "slug": "halett/metadata-whisper-transcripts",
+      "version": "latest",
+      "pinned_version": 2,
+      "format": "json",
+      "model": null,
+      "size_mb": 39.32,
+      "num_files": 2,
+      "paths": {
+        "segment_records_json": "segment_records.json",
+        "video_metadata_records_json": "video_metadata_records.json"
+      }
+    },
+
+    "aux_map_video_topic": {
+      "order": 1,
+      "track": "transcript",
+      "kind": "aux",
+      "legacy_id": "01_map_video_topic",
+      "description": "Bảng ánh xạ chủ đề của từng video, join với Whisper transcript theo key 'video'. Chủ đề do con người gán dựa trên nội dung video, không suy ra từ Whisper transcript.",
+      "inputs": [],
+      "inherits_from": null,
+      "adds_fields": {},
+      "slug": "thuyhalt/map-video-topic",
+      "version": "latest",
+      "pinned_version": 1,
+      "format": "csv",
+      "model": null,
+      "size_mb": 0.046,
+      "num_files": 1,
+      "paths": {
+        "map_video_topic_csv": "map-video-topic.csv"
+      }
+    },
+
+    "02_grouped": {
+      "order": 2,
+      "track": "events",
+      "kind": "data",
+      "legacy_id": "02_grouped",
+      "description": "Dùng LLM gom các segment của Whisper transcript thành event; mỗi event gồm một hoặc nhiều segment cùng chủ đề.",
+      "inputs": ["01_whisper"],
+      "inherits_from": null,
+      "adds_fields": {
+        "status": "Trạng thái gom nhóm của cả video (success, failed hoặc skipped).",
+        "events": "Danh sách event.",
+        "events[].event_id": "ID của event.",
+        "events[].start": "Thời điểm bắt đầu event.",
+        "events[].end": "Thời điểm kết thúc event.",
+        "events[].seg_lst": "Chỉ số idx của các segment (trong Whisper transcript) thuộc event.",
+        "events[].text_lst": "Danh sách text của các segment đó."
+      },
+      "slug": "halett/grouped-event-transcripts",
+      "version": "latest",
+      "pinned_version": 1,
+      "format": "json",
+      "model": "google/gemini-3.6-flash",
+      "size_mb": 30.18,
+      "resources": {
+        "compute": "llm_api",
+        "execution_time_hours": 2.61,
+        "execution_time_includes_sleep": true,
+        "cost_usd": 22.91
+      },
+      "num_files": 1438,
+      "paths": {
+        "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
+      }
+    },
+
+    "03_grouped_revised": {
+      "order": 3,
+      "track": "events",
+      "kind": "data",
+      "legacy_id": "02_grouped-revised",
+      "description": "Bản chỉnh sửa của 02_grouped: seg_lst được chỉnh thủ công và mỗi event được gắn tag. Cấu trúc giữ nguyên như 02_grouped.",
+      "inputs": ["02_grouped"],
+      "inherits_from": "02_grouped",
+      "modifies_fields": [
+        "events[].seg_lst (chỉnh thủ công)",
+        "events[].start, events[].end, events[].text_lst (có thể thay đổi theo seg_lst)"
+      ],
+      "adds_fields": {
+        "events[].tag": "Phân loại event: content, intro/outro hoặc ads (xem definitions.event_tag_values)."
+      },
+      "slug": "halett/revised-event-transcripts",
+      "version": "latest",
+      "pinned_version": 2,
+      "format": "json",
+      "model": "google/gemini-3.6-flash",
+      "size_mb": 42.77,
+      "num_files": 1439,
+      "num_files_by_type": {
+        "transcript_json": 1438,
+        "change_report_xlsx": 1
+      },
+      "paths": {
+        "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json",
+        "change_report_xlsx": "change_report.xlsx"
+      },
+      "notes": [
+        "Chi tiết thay đổi so với 02_grouped được ghi trong change_report.xlsx.",
+        "num_files = 1439 do tính cả file change_report.xlsx."
+      ]
+    },
+
+    "04_corrected": {
+      "order": 4,
+      "track": "events",
+      "kind": "data",
+      "legacy_id": "03_corrected",
+      "description": "LLM hiệu đính chính tả và ngữ pháp từng event có tag 'content': nối text_lst thành một chuỗi, sửa trên chuỗi đó rồi lưu vào 'text'. Record được rút gọn: mỗi event chỉ giữ text_lst (để đối chiếu và đánh giá LLM), text và correct_status. Trạng thái tổng thể ở cấp video được ép success trước khi sang các stage sau.",
+      "inputs": ["03_grouped_revised"],
+      "inherits_from": "03_grouped_revised",
+      "reads_fields": ["events[].text_lst", "events[].tag"],
+      "processes_only_tag": "content",
+      "drops_fields": ["events[].event_id", "events[].start", "events[].end", "events[].seg_lst", "events[].tag"],
+      "adds_fields": {
+        "group_status": "Trạng thái gom event, kế thừa từ bước gom ở stage trước.",
+        "correct_status": "Trạng thái hiệu đính tổng thể của video, dùng làm cổng kiểm tra: phải là success (mọi event 'content' đều success) thì video mới đi tiếp sang các stage sau. Không có partial vì là nền tảng cho các stage sau.",
+        "events[].text": "Text đã hiệu đính của event.",
+        "events[].correct_status": "Trạng thái hiệu đính của từng event; dùng để kiểm tra ép success ở cấp video, bị bỏ từ 05_event_summarized."
+      },
+      "slug": "thuyhalt/corrected-event-transcripts",
+      "version": "latest",
+      "pinned_version": 1,
+      "format": "json",
+      "model": "google/gemini-3.6-flash",
+      "size_mb": 43.72,
+      "resources": {
+        "compute": "llm_api",
+        "execution_time_hours": 2.01,
+        "execution_time_includes_sleep": true,
+        "cost_usd": 53.64
+      },
+      "num_files": 1438,
+      "paths": {
+        "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
+      },
+      "notes": [
+        "Chỉ event có tag = 'content' được hiệu đính; event intro/outro và ads không đi tiếp từ stage này.",
+        "Vì event_id, start, end, seg_lst bị bỏ, có thể map ngược về 03_grouped_revised theo thứ tự (xem final_record_schema.mapping_back)."
+      ]
+    },
+
+    "05_event_summarized": {
+      "order": 5,
+      "track": "summary",
+      "kind": "data",
+      "legacy_id": "04_event_summarized",
+      "description": "LLM tóm tắt nội dung từng event dựa trên 'text' đã hiệu đính. Từ stage này trở đi chỉ còn dựa trên 'text'.",
+      "inputs": ["04_corrected"],
+      "inherits_from": "04_corrected",
+      "reads_fields": ["events[].text"],
+      "drops_fields": ["events[].text_lst", "events[].correct_status"],
+      "adds_fields": {
+        "summary_status": "Trạng thái tóm tắt tổng thể (success nếu mọi event thành công, failed nếu thất bại hết, partial nếu chỉ một phần).",
+        "events[].summary": "Bản tóm tắt của event.",
+        "events[].summary_status": "Trạng thái tóm tắt của từng event."
+      },
+      "slug": "thuyhalt/summarized-event-transcripts",
+      "version": "latest",
+      "pinned_version": 2,
+      "format": "json",
+      "model": "google/gemini-3.6-flash",
+      "size_mb": 31.39,
+      "resources": {
+        "compute": "llm_api",
+        "execution_time_hours": 5.6,
+        "execution_time_includes_sleep": true,
+        "cost_usd": 133.93
+      },
+      "num_files": 1438,
+      "paths": {
+        "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
+      },
+      "notes": [
+        "text_lst bị bỏ từ stage này (đã xác nhận).",
+        "events[].correct_status bị bỏ từ stage này; trạng thái hiệu đính chỉ còn ở cấp video (correct_status), đã được ép success ở stage 04 (khớp L01_V001 và L01_V006)."
+      ]
+    },
+
+    "06_transcript_summarized": {
+      "order": 6,
+      "track": "summary",
+      "kind": "data",
+      "legacy_id": "04_transcript_summarized",
+      "description": "LLM tóm tắt toàn bộ transcript: nối 'text' của các event thành một chuỗi lớn rồi tóm tắt. Bỏ qua với tin tức thời sự tổng hợp.",
+      "inputs": ["04_corrected", "05_event_summarized"],
+      "inherits_from": "05_event_summarized",
+      "adds_fields": {
+        "transcript_summary_status": "Trạng thái tóm tắt toàn transcript. Với news_digest là 'skipped'.",
+        "transcript_summary": "Bản tóm tắt toàn transcript. Với news_digest là chuỗi rỗng."
+      },
+      "slug": "halett/summarized-transcripts",
+      "version": "latest",
+      "pinned_version": 3,
+      "format": "json",
+      "model": "google/gemini-3.6-flash",
+      "size_mb": 32.32,
+      "resources": {
+        "compute": "llm_api",
+        "execution_time_hours": 0.09,
+        "execution_time_includes_sleep": true,
+        "cost_usd": 7.02
+      },
+      "num_files": 1438,
+      "paths": {
+        "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
+      },
+      "notes": [
+        "Chỉ các group có is_news_digest = false mới có transcript_summary thực sự.",
+        "Trường trạng thái tóm tắt event ở cấp video vẫn tên là summary_status (xác nhận từ record mẫu L01_V006); mô tả gốc ghi event_summary_status."
+      ]
+    },
+
+    "07_event_keywords": {
+      "order": 7,
+      "track": "keywords",
+      "kind": "data",
+      "legacy_id": "04_event_keywords",
+      "description": "LLM trích keywords cho từng event dựa trên 'text' đã hiệu đính.",
+      "inputs": ["04_corrected", "06_transcript_summarized"],
+      "inherits_from": "06_transcript_summarized",
+      "adds_fields": {
+        "event_keywords_status": "Trạng thái trích keywords tổng thể (success nếu mọi event thành công, failed nếu thất bại hết, partial nếu chỉ một phần).",
+        "events[].keywords": "Danh sách từ khóa của event.",
+        "events[].keywords_status": "Trạng thái trích keywords của từng event."
+      },
+      "slug": "halett/event-keyword-transcripts",
+      "version": "latest",
+      "pinned_version": 4,
+      "format": "json",
+      "model": "google/gemini-3.6-flash",
+      "size_mb": 36.8,
+      "resources": {
+        "compute": "llm_api",
+        "execution_time_hours": 5.58,
+        "execution_time_includes_sleep": true,
+        "cost_usd": 133.409
+      },
+      "num_files": 1438,
+      "paths": {
+        "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
+      }
+    },
+
+    "08_transcript_keywords": {
+      "order": 8,
+      "track": "keywords",
+      "kind": "data",
+      "legacy_id": "04_transcript_keywords",
+      "description": "LLM trích keywords cho toàn bộ transcript: nối 'text' của các event thành một chuỗi lớn rồi trích từ khóa. Bỏ qua với tin tức thời sự tổng hợp.",
+      "inputs": ["04_corrected", "07_event_keywords"],
+      "inherits_from": "07_event_keywords",
+      "adds_fields": {
+        "transcript_keywords_status": "Trạng thái trích keywords toàn transcript. Với news_digest là 'skipped'.",
+        "transcript_keywords": "Danh sách từ khóa toàn transcript. Với news_digest là []."
+      },
+      "slug": "halett/transcript-keyword-transcripts",
+      "version": "latest",
+      "pinned_version": 1,
+      "format": "json",
+      "model": "google/gemini-3.6-flash",
+      "size_mb": 37.1,
+      "resources": {
+        "compute": "llm_api",
+        "execution_time_hours": 0.06,
+        "execution_time_includes_sleep": true,
+        "cost_usd": 5.98
+      },
+      "num_files": 1438,
+      "paths": {
+        "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
+      }
+    }
+  },
+
+  "final_record_schema": {
+    "stage": "08_transcript_keywords",
+    "description": "Record cuối cùng của mỗi video sau khi chạy hết pipeline, là tổng hợp kết quả của các stage; dùng để index cho bài toán retrieval.",
+    "verified_against": ["L01_V001", "L01_V006"],
+    "root_key": "video_id",
+    "fields": {
+      "summary_status": "status_values (tóm tắt các event, tổng thể)",
+      "correct_status": "success (hiệu đính, tổng thể; ép success trước khi vào các stage sau, không có partial)",
+      "group_status": "status_values (gom event)",
+      "events": "list[event]",
+      "event_keywords_status": "status_values (trích keywords các event, tổng thể)",
+      "transcript_summary_status": "status_values (skipped với news_digest)",
+      "transcript_summary": "string (chuỗi rỗng với news_digest)",
+      "transcript_keywords_status": "status_values (skipped với news_digest)",
+      "transcript_keywords": "list[string] ([] với news_digest)"
+    },
+    "event": {
+      "text": "string (text đã hiệu đính)",
+      "summary": "string",
+      "summary_status": "status_values",
+      "keywords": "list[string]",
+      "keywords_status": "status_values"
+    },
+    "dropped_from_final": {
+      "note": "Các field của event có ở stage trước nhưng được rút gọn khỏi record cuối.",
+      "event": {
+        "event_id": "bỏ ở 04_corrected",
+        "start": "bỏ ở 04_corrected",
+        "end": "bỏ ở 04_corrected",
+        "seg_lst": "bỏ ở 04_corrected",
+        "tag": "bỏ ở 04_corrected",
+        "text_lst": "bỏ ở 05_event_summarized",
+        "correct_status": "bỏ ở 05_event_summarized; trạng thái hiệu đính chỉ còn ở cấp video. Ép success ở cấp video vì là nền tảng cho các stage sau."
+      }
+    },
+    "mapping_back": "Event thứ i trong record cuối ứng với event thứ i trong số các event có tag = 'content' của 03_grouped_revised (cùng video, giữ nguyên thứ tự). Từ đó lấy lại event_id, start, end, seg_lst, text_lst."
+  }
+}
