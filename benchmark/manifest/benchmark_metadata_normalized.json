@@ -25,7 +25,8 @@
       "success": "Xử lý thành công toàn bộ.",
       "partial": "Chỉ một phần event thành công. Không áp dụng cho correct_status ở cấp video (ép success).",
       "failed": "Thất bại hoàn toàn.",
-      "skipped": "Cố ý bỏ qua (ví dụ tin tức thời sự tổng hợp không tóm tắt/trích keywords toàn transcript)."
+      "skipped": "Cố ý bỏ qua (ví dụ tin tức thời sự tổng hợp không tóm tắt/trích keywords toàn transcript).",
+      "empty": "Events rỗng (khi whisper không tìm được bất cứ segments nào từ video)."
     },
     "event_tag_values": {
       "content": "Nội dung chính của video. Chỉ tag này được xử lý từ 04_corrected trở đi.",
@@ -270,7 +271,7 @@
       "inputs": ["01_whisper"],
       "inherits_from": null,
       "adds_fields": {
-        "status": "Trạng thái gom nhóm của cả video (success, failed hoặc skipped).",
+        "status": "Trạng thái gom nhóm của cả video (success, failed hoặc empty).",
         "events": "Danh sách event.",
         "events[].event_id": "ID của event.",
         "events[].start": "Thời điểm bắt đầu event.",
@@ -345,7 +346,7 @@
       "drops_fields": ["events[].event_id", "events[].start", "events[].end", "events[].seg_lst", "events[].tag"],
       "adds_fields": {
         "group_status": "Trạng thái gom event, kế thừa từ bước gom ở stage trước.",
-        "correct_status": "Trạng thái hiệu đính tổng thể của video, dùng làm cổng kiểm tra: phải là success (mọi event 'content' đều success) thì video mới đi tiếp sang các stage sau. Không có partial vì là nền tảng cho các stage sau.",
+        "correct_status": "Trạng thái hiệu đính tổng thể của video, dùng làm cổng kiểm tra: phải là success (mọi event 'content' đều success) thì video mới đi tiếp sang các stage sau. Không có partial vì là nền tảng cho các stage sau. Có thể có skipped khi gặp group_status empty. Khi correct_status trả về skipped thì các stage sau đó cũng sẽ bị skipped.",
         "events[].text": "Text đã hiệu đính của event.",
         "events[].correct_status": "Trạng thái hiệu đính của từng event; dùng để kiểm tra ép success ở cấp video, bị bỏ từ 05_event_summarized."
       },
@@ -511,7 +512,7 @@
     "root_key": "video_id",
     "fields": {
       "summary_status": "status_values (tóm tắt các event, tổng thể)",
-      "correct_status": "success (hiệu đính, tổng thể; ép success trước khi vào các stage sau, không có partial)",
+      "correct_status": "success (hiệu đính, tổng thể; ép success trước khi vào các stage sau, không có partial); Có thể có skipped khi gặp group_status empty. Khi đó các stage sau đó cũng skipped.",
       "group_status": "status_values (gom event)",
       "events": "list[event]",
       "event_keywords_status": "status_values (trích keywords các event, tổng thể)",
@@ -536,7 +537,7 @@
         "seg_lst": "bỏ ở 04_corrected",
         "tag": "bỏ ở 04_corrected",
         "text_lst": "bỏ ở 05_event_summarized",
-        "correct_status": "bỏ ở 05_event_summarized; trạng thái hiệu đính chỉ còn ở cấp video. Ép success ở cấp video vì là nền tảng cho các stage sau."
+        "correct_status": "bỏ ở 05_event_summarized; trạng thái hiệu đính chỉ còn ở cấp video. Ép success (cho phép skipped) ở cấp video vì là nền tảng cho các stage sau."
       }
     },
     "mapping_back": "Event thứ i trong record cuối ứng với event thứ i trong số các event có tag = 'content' của 03_grouped_revised (cùng video, giữ nguyên thứ tự). Từ đó lấy lại event_id, start, end, seg_lst, text_lst."
