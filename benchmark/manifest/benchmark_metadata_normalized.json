@@ -12,8 +12,8 @@
     "keyframe_csv_in_scope": 1471,
     "keyframe_csv_without_video": 32,
     "resources_summary": {
-      "whisper_gpu_time_hours": 8.53,
-      "llm_execution_time_hours": 15.95,
+      "whisper_gpu_time_hours": 85.3,
+      "llm_execution_time_hours": 159.5,
       "llm_cost_usd": 356.889,
       "note": "Tổng hợp từ stages.<id>.resources (stage 02, 04 đến 08). Thời gian LLM của stage 02, 04, 05, 07 có gồm sleep giữa các lần gọi API nên chỉ mang tính tham khảo."
     },
@@ -57,7 +57,7 @@
     "units": "Đơn vị nằm trong tên field: size_gb dùng cho video gốc, size_mb dùng cho các dataset còn lại.",
     "resources": {
       "compute": "gpu (chạy Whisper) hoặc llm_api (gọi API LLM).",
-      "execution_time_hours": "Thời gian chạy toàn bộ stage, tính bằng giờ, làm tròn 2 chữ số (0.09 giờ khoảng 5.5 phút).",
+      "execution_time_hours": "Tổng thời gian chạy cộng dồn của stage (không tính theo wall-clock khi chạy song song), tính bằng giờ, làm tròn 2 chữ số (ví dụ 0.09 giờ khoảng 5.5 phút).",
       "execution_time_includes_sleep": "true nếu thời gian có gồm sleep giữa các lần gọi API để tránh lỗi rate limit. Khi đó con số chỉ mang tính tham khảo, không phản ánh thời gian xử lý thực.",
       "cost_usd": "Chi phí gọi API (USD); null nếu không áp dụng hoặc chưa ghi nhận.",
       "missing": "Stage không có khối resources là chưa đo hoặc không áp dụng (dữ liệu gốc, dữ liệu gán hoặc chỉnh sửa thủ công)."
@@ -193,7 +193,7 @@
         "language": "Ngôn ngữ của transcript, đặt cố định là 'vi' khi chạy Whisper.",
         "duration": "Thời lượng video.",
         "rtf": "Real-time factor của lần chạy.",
-        "model": "Tên model đã chạy ('whisper-large-v3', 'google/gemini-3.6-flash').",
+        "model": "Tên model đã chạy ('large-v3').",
         "segments": "Danh sách segment.",
         "segments[].id": "Chỉ số segment trong video (bắt đầu từ 0); seg_lst ở các stage sau tham chiếu tới giá trị này.",
         "segments[].start": "Thời điểm bắt đầu segment.",
@@ -213,7 +213,7 @@
       "size_mb": 1054.72,
       "resources": {
         "compute": "gpu",
-        "execution_time_hours": 8.53,
+        "execution_time_hours": 85.3,
         "cost_usd": null
       },
       "num_files": 1438,
@@ -307,7 +307,7 @@
       "size_mb": 30.18,
       "resources": {
         "compute": "llm_api",
-        "execution_time_hours": 2.61,
+        "execution_time_hours": 26.1,
         "execution_time_includes_sleep": true,
         "cost_usd": 22.91
       },
@@ -385,7 +385,7 @@
       "size_mb": 43.72,
       "resources": {
         "compute": "llm_api",
-        "execution_time_hours": 2.01,
+        "execution_time_hours": 20.1,
         "execution_time_includes_sleep": true,
         "cost_usd": 53.64
       },
@@ -428,7 +428,7 @@
       "size_mb": 31.39,
       "resources": {
         "compute": "llm_api",
-        "execution_time_hours": 5.6,
+        "execution_time_hours": 56,
         "execution_time_includes_sleep": true,
         "cost_usd": 133.93
       },
@@ -458,13 +458,13 @@
       },
       "slug": "halett/summarized-transcripts",
       "version": "latest",
-      "pinned_version": 5,
+      "pinned_version": 6,
       "format": "json",
       "model": "google/gemini-3.6-flash",
-      "size_mb": 32.31,
+      "size_mb": 32.22,
       "resources": {
         "compute": "llm_api",
-        "execution_time_hours": 0.09,
+        "execution_time_hours": 0.9,
         "execution_time_includes_sleep": false,
         "cost_usd": 7.02
       },
@@ -494,14 +494,14 @@
       },
       "slug": "halett/event-keyword-transcripts",
       "version": "latest",
-      "pinned_version": 5,
+      "pinned_version": 6,
       "format": "json",
       "model": "google/gemini-3.6-flash",
       "prompt_file": "benchmark/prompts/07_get_event_keywords_{topic}.txt",
-      "size_mb": 36.8,
+      "size_mb": 36.72,
       "resources": {
         "compute": "llm_api",
-        "execution_time_hours": 5.58,
+        "execution_time_hours": 55.8,
         "execution_time_includes_sleep": true,
         "cost_usd": 133.409
       },
@@ -528,13 +528,13 @@
       },
       "slug": "halett/transcript-keyword-transcripts",
       "version": "latest",
-      "pinned_version": 2,
+      "pinned_version": 3,
       "format": "json",
       "model": "google/gemini-3.6-flash",
-      "size_mb": 37.1,
+      "size_mb": 37.02,
       "resources": {
         "compute": "llm_api",
-        "execution_time_hours": 0.06,
+        "execution_time_hours": 0.6,
         "execution_time_includes_sleep": false,
         "cost_usd": 5.98
       },
@@ -553,22 +553,46 @@
     "description": "Record cuối cùng của mỗi video sau khi chạy hết pipeline, là tổng hợp kết quả của các stage; dùng để index cho bài toán retrieval.",
     "root_key": "video_id",
     "fields": {
-      "summary_status": "status_values (tóm tắt các event, tổng thể)",
-      "correct_status": "success (hiệu đính, tổng thể; ép success trước khi vào các stage sau, không có partial); Có thể có skipped khi group_status empty. Khi đó các stage sau đó cũng skipped.",
-      "group_status": "status_values (gom event)",
-      "events": "list[event]",
-      "event_keywords_status": "status_values (trích keywords các event, tổng thể)",
-      "transcript_summary_status": "status_values (skipped với news_digest)",
+      "group_status": "success | empty (video không có segment)",
+      "correct_status": "success | skipped (khi group_status = empty). Đã ép success ở cấp video nên không có partial hay failed.",
+      "summary_status": "success | skipped (tóm tắt các event, tổng thể)",
+      "transcript_summary_status": "success | skipped (news_digest hoặc video không có event)",
       "transcript_summary": "string (chuỗi rỗng với news_digest); null khi video không có event (correct_status = skipped)",
-      "transcript_keywords_status": "status_values (skipped với news_digest)",
-      "transcript_keywords": "list[string] ([] với news_digest); không có field khi video không có event (correct_status = skipped)"
+      "event_keywords_status": "success | skipped (trích keywords các event, tổng thể)",
+      "transcript_keywords_status": "success | skipped (news_digest hoặc video không có event)",
+      "transcript_keywords": "list[string] ([] với news_digest); không có field khi video không có event (correct_status = skipped)",
+      "events": "list[event] ([] khi video không có event)"
     },
     "event": {
       "text": "string (text đã hiệu đính)",
       "summary": "string",
-      "summary_status": "status_values",
+      "summary_status": "success",
       "keywords": "list[string]",
-      "keywords_status": "status_values"
+      "keywords_status": "success"
+    },
+    "observed": {
+      "source": "Report cross-check stage 01 đến 08: benchmark/reports/final_check/ (status.csv, issues.csv).",
+      "num_issues": 0,
+      "num_records": 1438,
+      "num_events": 16139,
+      "videos": {
+        "with_events": 1401,
+        "empty": 37,
+        "news_digest": 658,
+        "non_news_with_events": 743
+      },
+      "video_status_counts": {
+        "group_status": {"success": 1401, "empty": 37},
+        "correct_status": {"success": 1401, "skipped": 37},
+        "summary_status": {"success": 1401, "skipped": 37},
+        "transcript_summary_status": {"success": 743, "skipped": 695},
+        "event_keywords_status": {"success": 1401, "skipped": 37},
+        "transcript_keywords_status": {"success": 743, "skipped": 695}
+      },
+      "event_status_counts": {
+        "summary_status": {"success": 16139},
+        "keywords_status": {"success": 16139}
+      }
     },
     "dropped_from_final": {
       "note": "Các field của event có ở stage trước nhưng được rút gọn khỏi record cuối.",
@@ -579,7 +603,7 @@
         "seg_lst": "bỏ ở 04_corrected",
         "tag": "bỏ ở 04_corrected",
         "text_lst": "bỏ ở 05_event_summarized",
-        "correct_status": "bỏ ở 05_event_summarized; trạng thái hiệu đính chỉ còn ở cấp video. Ép success (cho phép skipped) ở cấp video vì là nền tảng cho các stage sau."
+        "correct_status": "bỏ ở 05_event_summarized; trạng thái hiệu đính chỉ còn ở cấp video."
       }
     },
     "mapping_back": "Event thứ i trong record cuối ứng với event thứ i trong số các event có tag khác 'intro/outro' và 'ads' của 03_grouped_revised (cùng video, giữ nguyên thứ tự). Từ đó lấy lại event_id, start, end, seg_lst, text_lst."
