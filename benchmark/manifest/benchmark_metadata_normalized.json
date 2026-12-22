@@ -15,7 +15,7 @@
       "whisper_gpu_time_hours": 8.53,
       "llm_execution_time_hours": 15.95,
       "llm_cost_usd": 356.889,
-      "note": "Tổng hợp từ stages.<id>.resources (stage 02, 04 đến 08). Thời gian LLM có gồm sleep giữa các lần gọi API nên chỉ mang tính tham khảo."
+      "note": "Tổng hợp từ stages.<id>.resources (stage 02, 04 đến 08). Thời gian LLM của stage 02, 04, 05, 07 có gồm sleep giữa các lần gọi API nên chỉ mang tính tham khảo."
     },
     "note": "Chỉ dùng một phần dataset gốc của AIC 2023 và AIC 2025."
   },
@@ -25,13 +25,21 @@
       "success": "Xử lý thành công toàn bộ.",
       "partial": "Chỉ một phần event thành công. Không áp dụng cho correct_status ở cấp video (ép success).",
       "failed": "Thất bại hoàn toàn.",
-      "skipped": "Cố ý bỏ qua (ví dụ tin tức thời sự tổng hợp không tóm tắt/trích keywords toàn transcript).",
-      "empty": "Events rỗng (khi whisper không tìm được bất cứ segments nào từ video)."
+      "skipped": "Bỏ qua do điều kiện đầu vào chưa đạt: ở 04 khi status của 03 khác success hoặc không còn event nào sau khi loại intro/outro và ads; ở 05 đến 08 khi correct_status khác success; ở cấp event khi text rỗng. Ngoài ra tin tức thời sự tổng hợp cố ý không tóm tắt/trích keywords toàn transcript.",
+      "empty": "Events rỗng. Chỉ có ý nghĩa ở 02: status = empty khi whisper không có segment nào (từ 04 gọi là group_status). Ở 05 đến 08, stage ghi skipped khi events rỗng."
+    },
+    "status_flow": {
+      "02_grouped": "status (từ 04 gọi là group_status) = success | failed (sau 3 lần thử, events = []) | empty (video không có segment, events = []).",
+      "04_corrected": "status của 03 khác success thì ghi correct_status = skipped, group_status = status đó (unknown nếu thiếu) và events lấy nguyên từ input (thực tế là []). Ngược lại chỉ giữ và xử lý các event có tag content (event thiếu tag coi là content). Nếu không còn event nào thì ghi correct_status = skipped, group_status = success và events = []; còn event thì correct_status = success | partial | failed tính theo từng batch 10 event.",
+      "05_to_08": "Cổng kiểm tra: correct_status phải là success mới gọi LLM. Nếu không, 05 đến 08 giữ nguyên record và chỉ thêm status của stage = skipped (summary_status, transcript_summary_status, event_keywords_status, transcript_keywords_status); riêng 06 ghi thêm transcript_summary = null. Events rỗng cũng ghi status của stage = skipped. 06 và 08 còn tự bỏ qua khi VIDEO_TOPIC = 'Tin tức thời sự' (transcript_summary = '', transcript_keywords = []).",
+      "event_level": "Event có text rỗng được đặt summary_status / keywords_status = skipped và không tính vào success hay failed của video.",
+      "observed_no_events": "Khi group_status = empty, kéo theo correct_status, summary_status, transcript_summary_status, event_keywords_status và transcript_keywords_status đều = skipped. Trường hợp có segment nhưng toàn event intro/outro hoặc ads không xuất hiện trong toàn bộ dữ liệu vì video có segment luôn có event content.",
+      "unreachable_branches": "Nhánh events rỗng ở 05 đến 08 chỉ chạy khi correct_status = success mà events = []. 04 không ghi trường hợp này thành success nên trên thực tế không xảy ra."
     },
     "event_tag_values": {
-      "content": "Nội dung chính của video. Chỉ tag này được xử lý từ 04_corrected trở đi.",
-      "intro/outro": "Phần mở đầu hoặc kết thúc.",
-      "ads": "Quảng cáo."
+      "content": "Nội dung chính của video. Từ 04_corrected trở đi chỉ giữ event có tag này (event thiếu tag được coi là content).",
+      "intro/outro": "Phần mở đầu hoặc kết thúc. Bị loại từ 04_corrected.",
+      "ads": "Quảng cáo. Bị loại từ 04_corrected."
     },
     "terms": {
       "segment": "Một đoạn lời thoại do Whisper tạo ra, gồm start, end, text.",
@@ -43,7 +51,8 @@
     "path_placeholders": {
       "video_id": "ID video, ví dụ L01_V001. Cũng là key khi join metadata giữa các stage.",
       "video_prefix_upper": "Phần trước _V của video_id, ví dụ L21 (không có hậu tố a-e).",
-      "video_prefix_lower": "video_prefix_upper viết thường, ví dụ l21."
+      "video_prefix_lower": "video_prefix_upper viết thường, ví dụ l21.",
+      "topic": "Chủ đề của video, dùng để chọn file prompt trong benchmark/prompts/."
     },
     "units": "Đơn vị nằm trong tên field: size_gb dùng cho video gốc, size_mb dùng cho các dataset còn lại.",
     "resources": {
@@ -176,19 +185,25 @@
       "track": "transcript",
       "kind": "data",
       "legacy_id": "01_whisper",
-      "description": "Bản chép lời (transcript) của từng video, tạo bằng Whisper-large-v3 của OpenAI.",
+      "description": "Bản chép lời (transcript) của từng video. Giọng nói được tách bằng Demucs (mdx_extra), sau đó chép lời bằng Whisper large-v3 chạy qua faster-whisper.",
       "inputs": ["00_raw_videos"],
       "inherits_from": null,
       "adds_fields": {
         "video": "ID video (video_id), dùng làm key khi tạo metadata.",
-        "language": "Ngôn ngữ do Whisper phát hiện.",
+        "language": "Ngôn ngữ của transcript, đặt cố định là 'vi' khi chạy Whisper.",
         "duration": "Thời lượng video.",
         "rtf": "Real-time factor của lần chạy.",
-        "model": "Tên model đã chạy.",
+        "model": "Tên model đã chạy ('whisper-large-v3', 'google/gemini-3.6-flash').",
         "segments": "Danh sách segment.",
+        "segments[].id": "Chỉ số segment trong video (bắt đầu từ 0); seg_lst ở các stage sau tham chiếu tới giá trị này.",
         "segments[].start": "Thời điểm bắt đầu segment.",
         "segments[].end": "Thời điểm kết thúc segment.",
-        "segments[].text": "Nội dung lời thoại của segment."
+        "segments[].text": "Nội dung lời thoại của segment.",
+        "segments[].words": "Danh sách từ trong segment kèm mốc thời gian từng từ.",
+        "segments[].words[].word": "Từ (có khoảng trắng đứng đầu).",
+        "segments[].words[].start": "Thời điểm bắt đầu từ.",
+        "segments[].words[].end": "Thời điểm kết thúc từ.",
+        "segments[].words[].prob": "Độ tin cậy của từ do Whisper ước lượng (0 đến 1)."
       },
       "slug": "halett/collected-video-transcripts",
       "version": "latest",
@@ -215,7 +230,11 @@
       "failed_videos": ["L25_V029.mp4"],
       "notes": [
         "Số file theo type (1438 + 34 + 34) tính trên các group; mỗi group có 1 file merged và 1 file hf_repo_meta.",
-        "Dung lượng gốc ghi 1.03 GB; đổi sang MB theo hệ 1024 (1.03 x 1024)."
+        "Dung lượng gốc ghi 1.03 GB; đổi sang MB theo hệ 1024 (1.03 x 1024).",
+        "Tham số chép lời: compute_type = float16, beam_size = 5, temperature = 0.0, word_timestamps = true, condition_on_previous_text = false, no_speech_threshold = 0.6, log_prob_threshold = -1.0, compression_ratio_threshold = 2.4.",
+        "Bật VAD: min_silence_duration_ms = 500, speech_pad_ms = 200.",
+        "Loại segment có no_speech_prob >= 0.6 hoặc khớp regex câu kêu gọi like, share, đăng ký kênh, bật chuông; segments[].id được đánh số sau khi lọc.",
+        "rtf không tính thời gian chạy Demucs."
       ]
     },
 
@@ -271,19 +290,20 @@
       "inputs": ["01_whisper"],
       "inherits_from": null,
       "adds_fields": {
-        "status": "Trạng thái gom nhóm của cả video (success, failed hoặc empty).",
+        "status": "Trạng thái gom nhóm của cả video: success | failed (sau 3 lần thử, events = []) | empty (video không có segment, events = []). Tên field là 'status' được đổi thành 'group_status' ở 04_corrected.",
         "events": "Danh sách event.",
-        "events[].event_id": "ID của event.",
-        "events[].start": "Thời điểm bắt đầu event.",
-        "events[].end": "Thời điểm kết thúc event.",
+        "events[].event_id": "ID của event, bằng id của segment đầu tiên trong event.",
+        "events[].start": "Thời điểm bắt đầu event, bằng start của segment đầu tiên.",
+        "events[].end": "Thời điểm kết thúc event, bằng end của segment cuối cùng.",
         "events[].seg_lst": "Chỉ số idx của các segment (trong Whisper transcript) thuộc event.",
         "events[].text_lst": "Danh sách text của các segment đó."
       },
-      "slug": "halett/grouped-event-transcripts",
+      "slug": "halett/collected-event-transcripts",
       "version": "latest",
       "pinned_version": 1,
       "format": "json",
       "model": "google/gemini-3.6-flash",
+      "prompt_file": "benchmark/prompts/02_group_events_{topic}.txt",
       "size_mb": 30.18,
       "resources": {
         "compute": "llm_api",
@@ -294,7 +314,11 @@
       "num_files": 1438,
       "paths": {
         "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
-      }
+      },
+      "notes": [
+        "Prompt được điều chỉnh theo chủ đề video, lấy từ benchmark/prompts/02_group_events_{topic}.txt; build_prompt trong notebook chỉ là khung để điền.",
+        "Kết quả chỉ được nhận khi các nhóm phủ đủ mọi segment đúng thứ tự; tối đa 3 lần thử."
+      ]
     },
 
     "03_grouped_revised": {
@@ -338,15 +362,18 @@
       "track": "events",
       "kind": "data",
       "legacy_id": "03_corrected",
-      "description": "LLM hiệu đính chính tả và ngữ pháp từng event có tag 'content': nối text_lst thành một chuỗi, sửa trên chuỗi đó rồi lưu vào 'text'. Record được rút gọn: mỗi event chỉ giữ text_lst (để đối chiếu và đánh giá LLM), text và correct_status. Trạng thái tổng thể ở cấp video được ép success trước khi sang các stage sau.",
+      "description": "LLM thêm dấu câu, viết hoa, sửa lỗi chính tả, lỗi Telex/VNI, từ nghe nhầm và bỏ cụm lặp vô nghĩa cho từng event; không thêm bớt thông tin, không tóm tắt, không đổi số liệu. Từ stage này chỉ giữ event có tag content (event thiếu tag coi là content): nối text_lst thành một chuỗi, sửa trên chuỗi đó rồi lưu vào 'text'. Record được rút gọn: mỗi event chỉ giữ text_lst (để đối chiếu và đánh giá LLM), text và correct_status. Video chỉ đi tiếp sang các stage sau khi correct_status = success.",
       "inputs": ["03_grouped_revised"],
       "inherits_from": "03_grouped_revised",
       "reads_fields": ["events[].text_lst", "events[].tag"],
-      "processes_only_tag": "content",
+      "excluded_tags": ["intro/outro", "ads"],
       "drops_fields": ["events[].event_id", "events[].start", "events[].end", "events[].seg_lst", "events[].tag"],
+      "renames": {
+        "status": "group_status"
+      },
       "adds_fields": {
-        "group_status": "Trạng thái gom event, kế thừa từ bước gom ở stage trước.",
-        "correct_status": "Trạng thái hiệu đính tổng thể của video, dùng làm cổng kiểm tra: phải là success (mọi event 'content' đều success) thì video mới đi tiếp sang các stage sau. Không có partial vì là nền tảng cho các stage sau. Có thể có skipped khi gặp group_status empty. Khi correct_status trả về skipped thì các stage sau đó cũng sẽ bị skipped.",
+        "group_status": "Trạng thái gom event, đổi tên từ field 'status' của 03_grouped_revised.",
+        "correct_status": "Trạng thái hiệu đính tổng thể của video, dùng làm cổng kiểm tra: phải là success (mọi event được xử lý đều success) thì video mới đi tiếp sang các stage sau. Không có partial vì là nền tảng cho các stage sau. Giá trị theo code: skipped khi status của 03 khác success (empty hoặc failed) hoặc không còn event nào sau khi loại intro/outro và ads; ngược lại success | partial | failed theo từng batch. Từ 05 đến 08, correct_status khác success thì stage đó trả skipped.",
         "events[].text": "Text đã hiệu đính của event.",
         "events[].correct_status": "Trạng thái hiệu đính của từng event; dùng để kiểm tra ép success ở cấp video, bị bỏ từ 05_event_summarized."
       },
@@ -367,8 +394,14 @@
         "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
       },
       "notes": [
-        "Chỉ event có tag = 'content' được hiệu đính; event intro/outro và ads không đi tiếp từ stage này.",
-        "Vì event_id, start, end, seg_lst bị bỏ, có thể map ngược về 03_grouped_revised theo thứ tự (xem final_record_schema.mapping_back)."
+        "Chỉ event content (gồm event thiếu tag) được hiệu đính và đi tiếp; event intro/outro và ads bị loại.",
+        "Dữ liệu đã publish không còn event_id, start, end, seg_lst, tag; lấy lại từ 03_grouped_revised bằng cách map theo thứ tự các event có tag khác intro/outro và ads (xem final_record_schema.mapping_back).",
+        "Khi status của 03 khác success, record gồm correct_status = skipped, group_status và events = [].",
+        "Khi không còn event nào sau khi loại intro/outro và ads, record gồm correct_status = skipped, group_status = success và events = [].",
+        "Code cảnh báo khi tỷ lệ độ dài text / text gốc nằm ngoài khoảng 0.6 đến 1.3; chỉ in log để xem lại, event vẫn được ghi success.",
+        "Batch vẫn lỗi sau khi hết số lần thử lại thì các event trong batch có text rỗng và correct_status = failed.",
+        "File input lỗi đọc hoặc rỗng bị bỏ qua, không ghi output.",
+        "Mỗi batch 10 event, tối đa 3 lần thử."
       ]
     },
 
@@ -383,9 +416,9 @@
       "reads_fields": ["events[].text"],
       "drops_fields": ["events[].text_lst", "events[].correct_status"],
       "adds_fields": {
-        "summary_status": "Trạng thái tóm tắt tổng thể (success nếu mọi event thành công, failed nếu thất bại hết, partial nếu chỉ một phần).",
+        "summary_status": "Trạng thái tóm tắt tổng thể: skipped nếu correct_status khác success; ngược lại success nếu mọi event thành công, failed nếu thất bại hết, partial nếu chỉ một phần (event có text rỗng được bỏ qua, không tính).",
         "events[].summary": "Bản tóm tắt của event.",
-        "events[].summary_status": "Trạng thái tóm tắt của từng event."
+        "events[].summary_status": "Trạng thái tóm tắt của từng event: success | failed | skipped (text rỗng)."
       },
       "slug": "thuyhalt/summarized-event-transcripts",
       "version": "latest",
@@ -405,7 +438,9 @@
       },
       "notes": [
         "text_lst bị bỏ từ stage này (đã xác nhận).",
-        "events[].correct_status bị bỏ từ stage này; trạng thái hiệu đính chỉ còn ở cấp video (correct_status), đã được ép success ở stage 04 (khớp L01_V001 và L01_V006)."
+        "events[].correct_status bị bỏ từ stage này; trạng thái hiệu đính chỉ còn ở cấp video (correct_status), đã được ép success ở stage 04.",
+        "Output của mỗi event chỉ gồm text, summary, summary_status.",
+        "Mỗi event gọi LLM một lần, tối đa 3 lần thử."
       ]
     },
 
@@ -418,19 +453,19 @@
       "inputs": ["04_corrected", "05_event_summarized"],
       "inherits_from": "05_event_summarized",
       "adds_fields": {
-        "transcript_summary_status": "Trạng thái tóm tắt toàn transcript. Với news_digest là 'skipped'.",
-        "transcript_summary": "Bản tóm tắt toàn transcript. Với news_digest là chuỗi rỗng."
+        "transcript_summary_status": "Trạng thái tóm tắt toàn transcript: skipped nếu correct_status khác success hoặc text ghép lại rỗng; success | failed ngược lại. Với news_digest là 'skipped'.",
+        "transcript_summary": "Bản tóm tắt toàn transcript. Với news_digest (VIDEO_TOPIC = 'Tin tức thời sự') là chuỗi rỗng; khi correct_status khác success (video không có event) là null, do code gán None."
       },
       "slug": "halett/summarized-transcripts",
       "version": "latest",
-      "pinned_version": 3,
+      "pinned_version": 5,
       "format": "json",
       "model": "google/gemini-3.6-flash",
-      "size_mb": 32.32,
+      "size_mb": 32.31,
       "resources": {
         "compute": "llm_api",
         "execution_time_hours": 0.09,
-        "execution_time_includes_sleep": true,
+        "execution_time_includes_sleep": false,
         "cost_usd": 7.02
       },
       "num_files": 1438,
@@ -439,7 +474,8 @@
       },
       "notes": [
         "Chỉ các group có is_news_digest = false mới có transcript_summary thực sự.",
-        "Trường trạng thái tóm tắt event ở cấp video vẫn tên là summary_status (xác nhận từ record mẫu L01_V006); mô tả gốc ghi event_summary_status."
+        "Tối đa 5 lần thử; không sleep giữa các video.",
+        "Code giữ nguyên tên field summary_status của 05; dataset 06 đã publish cũng dùng summary_status."
       ]
     },
 
@@ -452,15 +488,16 @@
       "inputs": ["04_corrected", "06_transcript_summarized"],
       "inherits_from": "06_transcript_summarized",
       "adds_fields": {
-        "event_keywords_status": "Trạng thái trích keywords tổng thể (success nếu mọi event thành công, failed nếu thất bại hết, partial nếu chỉ một phần).",
+        "event_keywords_status": "Trạng thái trích keywords tổng thể: skipped nếu correct_status khác success; ngược lại success nếu mọi event thành công, failed nếu thất bại hết, partial nếu chỉ một phần (event có text rỗng được bỏ qua, không tính).",
         "events[].keywords": "Danh sách từ khóa của event.",
-        "events[].keywords_status": "Trạng thái trích keywords của từng event."
+        "events[].keywords_status": "Trạng thái trích keywords của từng event: success | failed | skipped (text rỗng)."
       },
       "slug": "halett/event-keyword-transcripts",
       "version": "latest",
-      "pinned_version": 4,
+      "pinned_version": 5,
       "format": "json",
       "model": "google/gemini-3.6-flash",
+      "prompt_file": "benchmark/prompts/07_get_event_keywords_{topic}.txt",
       "size_mb": 36.8,
       "resources": {
         "compute": "llm_api",
@@ -471,7 +508,10 @@
       "num_files": 1438,
       "paths": {
         "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
-      }
+      },
+      "notes": [
+        "Prompt được điều chỉnh theo chủ đề video, lấy từ benchmark/prompts/07_get_event_keywords_{topic}.txt; build_prompt trong notebook chỉ là khung để điền."
+      ]
     },
 
     "08_transcript_keywords": {
@@ -483,43 +523,45 @@
       "inputs": ["04_corrected", "07_event_keywords"],
       "inherits_from": "07_event_keywords",
       "adds_fields": {
-        "transcript_keywords_status": "Trạng thái trích keywords toàn transcript. Với news_digest là 'skipped'.",
-        "transcript_keywords": "Danh sách từ khóa toàn transcript. Với news_digest là []."
+        "transcript_keywords_status": "Trạng thái trích keywords toàn transcript: skipped nếu correct_status khác success hoặc text ghép lại rỗng; success | failed ngược lại. Với news_digest là 'skipped'.",
+        "transcript_keywords": "Danh sách từ khóa toàn transcript. Với news_digest là []; với video không có event (skipped do correct_status) thì không có field này."
       },
       "slug": "halett/transcript-keyword-transcripts",
       "version": "latest",
-      "pinned_version": 1,
+      "pinned_version": 2,
       "format": "json",
       "model": "google/gemini-3.6-flash",
       "size_mb": 37.1,
       "resources": {
         "compute": "llm_api",
         "execution_time_hours": 0.06,
-        "execution_time_includes_sleep": true,
+        "execution_time_includes_sleep": false,
         "cost_usd": 5.98
       },
       "num_files": 1438,
       "paths": {
         "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
-      }
+      },
+      "notes": [
+        "Tối đa 3 lần thử; không sleep giữa các video."
+      ]
     }
   },
 
   "final_record_schema": {
     "stage": "08_transcript_keywords",
     "description": "Record cuối cùng của mỗi video sau khi chạy hết pipeline, là tổng hợp kết quả của các stage; dùng để index cho bài toán retrieval.",
-    "verified_against": ["L01_V001", "L01_V006"],
     "root_key": "video_id",
     "fields": {
       "summary_status": "status_values (tóm tắt các event, tổng thể)",
-      "correct_status": "success (hiệu đính, tổng thể; ép success trước khi vào các stage sau, không có partial); Có thể có skipped khi gặp group_status empty. Khi đó các stage sau đó cũng skipped.",
+      "correct_status": "success (hiệu đính, tổng thể; ép success trước khi vào các stage sau, không có partial); Có thể có skipped khi group_status empty. Khi đó các stage sau đó cũng skipped.",
       "group_status": "status_values (gom event)",
       "events": "list[event]",
       "event_keywords_status": "status_values (trích keywords các event, tổng thể)",
       "transcript_summary_status": "status_values (skipped với news_digest)",
-      "transcript_summary": "string (chuỗi rỗng với news_digest)",
+      "transcript_summary": "string (chuỗi rỗng với news_digest); null khi video không có event (correct_status = skipped)",
       "transcript_keywords_status": "status_values (skipped với news_digest)",
-      "transcript_keywords": "list[string] ([] với news_digest)"
+      "transcript_keywords": "list[string] ([] với news_digest); không có field khi video không có event (correct_status = skipped)"
     },
     "event": {
       "text": "string (text đã hiệu đính)",
@@ -540,6 +582,6 @@
         "correct_status": "bỏ ở 05_event_summarized; trạng thái hiệu đính chỉ còn ở cấp video. Ép success (cho phép skipped) ở cấp video vì là nền tảng cho các stage sau."
       }
     },
-    "mapping_back": "Event thứ i trong record cuối ứng với event thứ i trong số các event có tag = 'content' của 03_grouped_revised (cùng video, giữ nguyên thứ tự). Từ đó lấy lại event_id, start, end, seg_lst, text_lst."
+    "mapping_back": "Event thứ i trong record cuối ứng với event thứ i trong số các event có tag khác 'intro/outro' và 'ads' của 03_grouped_revised (cùng video, giữ nguyên thứ tự). Từ đó lấy lại event_id, start, end, seg_lst, text_lst."
   }
 }
