@@ -1,0 +1,3 @@
+{"query_id": "query_id-kis", "targets": [{"video_id": "video_id", "frames": ["frame_id_đầu", "frame_id_cuối"]}]}
+{"query_id": "query_id-qa", "targets": [{"video_id": "video_id", "frames": ["frame_id_đầu", "frame_id_cuối"], "answers": ["đáp án"]}]}
+{"query_id": "query_id-trake", "targets": [{"video_id": "video_id", "events": [["frame_id_e1_đầu", "frame_id_e1_cuối"], ["frame_id_e2_đầu", "frame_id_e2_cuối"], ["frame_id_e3_đầu", "frame_id_e3_cuối"], ["frame_id_e{n}_đầu", "frame_id_e{n}_cuối"]]}]}

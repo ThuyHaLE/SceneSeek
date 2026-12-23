@@ -2,7 +2,7 @@
 
 `benchmark_version 0.1` · `schema_version 0.2`
 
-> **Status: draft.** The data pipeline is documented. Queries, ground truth and evaluation (sections 6 and 7) are not released yet. Items marked **TODO** need confirmation.
+> **Status: draft.** The data pipeline is documented. Queries are collected, ground truth is in progress, and evaluation (section 7) is not implemented yet. Items marked **TODO** need confirmation.
 
 ## 1. Overview
 
@@ -188,37 +188,91 @@ Stages 05–08 call the LLM only when `correct_status = success`.
 
 ## 6. Queries & ground truth
 
-**Not yet released.** The plan below is a proposal.
+**Queries are collected; ground truth is in progress.**
 
-- **Task:** given a Vietnamese text query, return the matching video and event.
-- **Ground truth:** `video_id`, event index, `start`, `end`.
-- **Query writing:** write queries while watching the video, without looking at its `summary` or `keywords`. Queries derived from those fields would unfairly favor systems that index them.
-- **Coverage:** sample from all 9 topics, and report how many queries each has.
-- **Validation:** have a second annotator find the target from the query alone, and revise ambiguous queries.
-
-Proposed format, one JSON object per line (values are placeholders):
-
-```json
-{"query_id": "q0001", "query": "<Vietnamese query>", "topic": "<topic>",
- "targets": [{"video_id": "<video_id>", "event_index": 0, "start": 0.0, "end": 0.0}]}
+```
+benchmark/
+├── queries/
+│   ├── manifest.csv
+│   ├── build_manifest.py
+│   ├── aic2024/pack{1,2,3}-groupA/
+│   └── aic2026/SOTUYEN{1,2,3}-bo-de-thi/
+├── ground_truth/
+│   ├── aic2024.jsonl
+│   └── aic2026.jsonl
+└── evaluation/
 ```
 
-**TODO:** number of queries, annotators, query types, dev/test split.
+### Queries
+
+The queries are the AIC preliminary-round queries from 2024 (group A) and 2026.
+
+| Year | Round 1 / 2 / 3 | KIS | QA | TRAKE | Total | Active |
+|---|---|---|---|---|---|---|
+| 2024 | 25 / 30 / 35 | 75 | 15 | 0 | 90 | 90 |
+| 2026 | 25 / 30 / 36 | 65 | 21 | 5 | 91 | 86 |
+
+`manifest.csv` has one row per query: `query_id`, `year`, `round`, `type`, `groups`, `status`, `duplicate_of`, `in_scope`, `note`. Excluded queries are kept and marked:
+
+| Query | `status` |
+|---|---|
+| `aic2026-p1-14-kis` | `duplicate` (of `aic2026-p1-8-kis`) |
+| `aic2026-p2-27-qa`, `p3-5-qa`, `p3-6-qa` | `too_many_answers` |
+| `aic2026-p3-9-kis` | `no_answer` |
+
+The round in `query_id` comes from the folder name. The 2026 round 3 files are named `query-p2-*`.
+
+**TODO:** confirm that the organizers allow the queries to be republished.
+
+### Ground truth
+
+One JSONL file per year, one line per annotated query. Positions are **frame IDs**. The values below only illustrate the format.
+
+```json
+{"query_id": "aic2026-p3-2-kis", "targets": [{"video_id": "L22_V026", "frames": [1505, 1782]}]}
+{"query_id": "aic2026-p3-8-qa", "targets": [{"video_id": "L21_V018", "frames": [21160, 21403], "answers": ["SEGA"]}]}
+{"query_id": "aic2026-p3-21-trake", "targets": [{"video_id": "L26_V156", "events": [[3328, 3328], [3799, 3799], [4850, 4850], [6710, 6710]]}]}
+```
+
+- `frames` is an inclusive `[first, last]` range.
+- `targets` lists every correct video or separate segment.
+- `answers` lists accepted forms of a QA answer.
+- `events` has one range per TRAKE moment (E1, E2, ...), in order.
+
+**Annotation rules**
+
+- Verify every target by watching the video. Submission files only supply candidates.
+- Pool candidates from several retrieval systems, not only the one being evaluated.
+- Set `in_scope = yes` once a target is found, and `no` only if the video is certainly outside the dataset.
+
+**TODO:** annotators, second-person check, annotation progress.
 
 ## 7. Evaluation
 
-**Not yet implemented.** Proposed protocol:
+**Not yet implemented.** Proposed protocol, scored on `active` and `in_scope` queries.
 
-| Metric | Level | Meaning |
-|---|---|---|
-| Recall@1, @5, @10, @100 | video and event | Share of queries with a correct result in the top k |
-| MRR | video and event | Mean reciprocal rank of the first correct result |
+**Submission format:** one CSV per query, no header, one candidate per row, best first.
 
-- An event is correct if both `video_id` and event index match a target.
-- Report overall, per-topic and topic-averaged (macro) scores, since news and cooking make up about 80% of videos.
-- State which fields were indexed (`text`, `summary`, `keywords`, video-level fields, keyframes).
+| Type | Row |
+|---|---|
+| KIS | `video_id, frame_id` |
+| QA | `video_id, frame_id, "answer"` |
+| TRAKE | `video_id, frame_id_1, ..., frame_id_k` |
 
-**TODO:** evaluation script, submission format, baseline results.
+**Correctness**
+
+| Level | A candidate is correct when |
+|---|---|
+| Frame (KIS) | the video matches and the frame is inside `frames` |
+| Frame (QA) | the KIS rule holds and the answer is in `answers` |
+| Frame (TRAKE) | the video matches and each frame is inside its `events` range |
+| Event (KIS, QA retrieval only) | the video matches and the event overlaps `frames` |
+
+Event times are in seconds: `frame = time × fps`, using the `fps` of that video from its keyframe CSV. Event-level matching is lenient for long events.
+
+**Metrics:** Recall@1, @5, @10, @100 and MRR, reported per year, per query type and per topic. These are this benchmark's metrics, not the official AIC score.
+
+**TODO:** evaluation script, partial credit for TRAKE, baseline results.
 
 ## 8. Known limitations
 

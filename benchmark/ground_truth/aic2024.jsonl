@@ -1,0 +1,2 @@
+{"query_id": "query_id-kis", "targets": [{"video_id": "video_id", "frames": ["frame_id_đầu", "frame_id_cuối"]}]}
+{"query_id": "query_id-qa", "targets": [{"video_id": "video_id", "frames": ["frame_id_đầu", "frame_id_cuối"], "answers": ["đáp án"]}]}
