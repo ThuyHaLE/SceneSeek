@@ -15,10 +15,13 @@ dataset/
 ## Data layers
 
 ```
-00_raw_videos → 01_whisper → 02_grouped → 03_grouped_revised → 04_corrected
-              → 05_event_summarized → 06_transcript_summarized
-              → 07_event_keywords → 08_transcript_keywords (final)
+00_raw_videos → 01_whisper → 02_grouped → 03_grouped_revised
+03_grouped_revised ─┬→ 04_corrected → 05_event_summarized → 06_transcript_summarized
+                    │               → 07_event_keywords → 08_transcript_keywords (final)
+                    └→ 04_event_keyframes
 ```
+
+`04_corrected` and `04_event_keyframes` are parallel branches of stage 03. `04_event_keyframes` also reads the source videos, `aux_map_keyframes` and `aux_whisper_metadata`.
 
 | Stage | What it does | Method | Kaggle slug | Pinned |
 |---|---|---|---|---|
@@ -27,6 +30,7 @@ dataset/
 | `02_grouped` | Groups segments into events | Gemini 3.6 Flash | `halett/collected-event-transcripts` | 1 |
 | `03_grouped_revised` | Fixes boundaries, adds tags | Manual revision | `halett/revised-event-transcripts` | 2 |
 | `04_corrected` | Fixes text, keeps content events | Gemini 3.6 Flash | `thuyhalt/corrected-event-transcripts` | 1 |
+| `04_event_keyframes` | Keyframes per event and per video | PySceneDetect `ContentDetector` | TODO | TODO |
 | `05_event_summarized` | Summary per event | Gemini 3.6 Flash | `thuyhalt/summarized-event-transcripts` | 2 |
 | `06_transcript_summarized` | Summary per video | Gemini 3.6 Flash | `halett/summarized-transcripts` | 6 |
 | `07_event_keywords` | Keywords per event | Gemini 3.6 Flash | `halett/event-keyword-transcripts` | 6 |
@@ -42,7 +46,7 @@ Auxiliary datasets:
 
 Dataset URLs follow `https://www.kaggle.com/datasets/{slug}`. Use the pinned versions for reproducibility. Full details are in `dataset/manifest/dataset_metadata.json`.
 
-**Keyframes.** 1,471 keyframe CSVs are in scope. 1,439 match a video and 32 (in L25-a) have none. The layers above include keyframe maps, not keyframe images.
+**Keyframes.** 1,471 keyframe CSVs from the organizers are in scope. 1,439 match a video and 32 (in L25-a) have none. These CSVs are maps only. Keyframe images are produced by `04_event_keyframes`.
 
 ## Schema
 
@@ -63,6 +67,20 @@ One record per video, keyed by `video_id` (for example `L01_V001`).
 | `events` | list[event] | `[]` for empty videos |
 
 Each event has `text`, `summary`, `summary_status`, `keywords` and `keywords_status`.
+
+### Keyframe record (04_event_keyframes)
+
+One JSON file per video (`{video_id}_transcript_event.json`), keyed by `video_id`. It keeps the stage 03 fields, including all tags, and adds:
+
+| Field | Notes |
+|---|---|
+| `events[].keyframes` | Keyframes of each event |
+| `video_keyframes` | Keyframes from a pass over the main duration, minus exact filename duplicates of event keyframes |
+| `ads_frames`, `intro_outro_frames` | Copies of the events with those tags |
+| `num_duplicate_keyframes_removed` | Number of duplicate entries removed |
+| `keyframe_disk_check` | Comparison of the JSON with the saved images |
+
+Each keyframe has `frame_ID`, `frame_idx`, `frame_path`, `video_ID`, `timestamp` and `time_in_seconds`. Images are named `{video_id}_{frame_idx}_{time_in_seconds}.jpg`.
 
 ### Recovering timestamps
 
@@ -102,13 +120,26 @@ events = attach_timestamps(final["events"], revised["events"])
 
 ### Linking events to keyframes
 
-Join an event's `[start, end]` with the timestamp column of the video's keyframe CSV. The CSV path depends on the source:
+Use the same event order to attach the keyframes. `keyframe_record` is the value under `video_id` in the `04_event_keyframes` JSON.
+
+```python
+def attach_keyframes(final_events, keyframe_record):
+    content = [e for e in keyframe_record["events"]
+               if e.get("tag") not in ("intro/outro", "ads")]
+    assert len(content) == len(final_events), "event count mismatch"
+    return [{**f, "keyframes": k["keyframes"]}
+            for f, k in zip(final_events, content)]
+```
+
+The organizers' keyframe CSVs are at:
 
 ```
 map-keyframes-{source}/map-keyframes/{video_id}.csv    # source: aic23-b1, aic23-b2, aic25-b1
 ```
 
-**TODO:** document the CSV columns, and confirm that event times and keyframe times share the same time base.
+The extraction notebook uses their `pts_time` (seconds), `fps` and `frame_idx` columns. It computes `frame_idx = round(time * fps)` and checks the result against the CSV.
+
+**TODO:** document the remaining CSV columns, and verify that event times and keyframe times share the same time base (the notebook assumes they do).
 
 ## Build from scratch
 
@@ -123,13 +154,14 @@ An exact rebuild is not possible: stage 03 was revised by hand and LLM outputs c
    - Drop segments with `no_speech_prob >= 0.6` or matching the like/share/subscribe regex, then number the segments.
 3. **Group (02)** with `dataset/prompts/02_group_events_{topic}.txt`. A result is accepted only if it covers every segment in order (up to 3 attempts).
 4. **Revise (03).** Use the published dataset. Changes are listed in `change_report.xlsx`.
-5. **Correct (04)** in batches of 10 events (up to 3 attempts). Drop `intro/outro` and `ads`.
-6. **Summarize (05, 06).** One call per event (up to 3 attempts), then one per non-news video (up to 5 attempts).
-7. **Extract keywords (07, 08).** Stage 07 uses `dataset/prompts/07_get_event_keywords_{topic}.txt`. Stage 08 runs on non-news videos only.
+5. **Correct (04_corrected)** in batches of 10 events (up to 3 attempts). Drop `intro/outro` and `ads`.
+6. **Extract keyframes (04_event_keyframes)** with `04_extract_keyframes_by_event.ipynb`. List the groups and their input folders in `GROUPS`; one run can process one, several or all groups. This step can run in parallel with step 5.
+7. **Summarize (05, 06).** One call per event (up to 3 attempts), then one per non-news video (up to 5 attempts).
+8. **Extract keywords (07, 08).** Stage 07 uses `dataset/prompts/07_get_event_keywords_{topic}.txt`. Stage 08 runs on non-news videos only.
 
 Stages 05–08 call the LLM only when `correct_status = success`.
 
-**TODO:** add the repository link, script or notebook names, environment file and run commands.
+**TODO:** add the repository link, the remaining script or notebook names, environment file and run commands.
 
 ### Recorded cost
 
@@ -137,7 +169,8 @@ Stages 05–08 call the LLM only when `correct_status = success`.
 |---|---|---|
 | 01 (GPU) | 85.3 | not recorded |
 | 02 | 26.1* | 22.91 |
-| 04 | 20.1* | 53.64 |
+| 04_corrected | 20.1* | 53.64 |
+| 04_event_keyframes (GPU) | 55.59 | not recorded |
 | 05 | 56.0* | 133.93 |
 | 06 | 0.9 | 7.02 |
 | 07 | 55.8* | 133.41 |
@@ -150,7 +183,7 @@ Stages 05–08 call the LLM only when `correct_status = success`.
 
 **Coverage**
 
-- `L25_V029.mp4` is a broken file and has no transcript.
+- `L25_V029.mp4` is a broken file. It has no transcript and no extracted keyframes.
 - 37 videos with a transcript file have no speech segments, so they have no events. Speech-only retrieval cannot find them or `L25_V029`.
 - 32 keyframe CSVs in L25-a have no matching video.
 - News (45.7%) and cooking (34.6%) dominate the dataset.
@@ -160,7 +193,13 @@ Stages 05–08 call the LLM only when `correct_status = success`.
 - Transcripts may contain recognition errors, especially for names and numbers.
 - Summaries and keywords are LLM-generated. Human verification is not documented.
 - A `success` status means processing completed, not that the content is correct.
-- Stage 04 only logs a warning when the corrected/original length ratio falls outside 0.6–1.3.
+- Stage 04_corrected only logs a warning when the corrected/original length ratio falls outside 0.6–1.3.
+
+**Keyframes**
+
+- Only exact filename duplicates are removed, so near-identical frames can remain.
+- `video_keyframes` can include ad frames. Only an `intro/outro` event at the very start or end is excluded from the main duration.
+- `frame_ID` may have gaps, and may repeat if a frame fails to decode.
 
 **Schema**
 

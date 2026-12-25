@@ -13,9 +13,10 @@
     "keyframe_csv_without_video": 32,
     "resources_summary": {
       "whisper_gpu_time_hours": 85.3,
+      "keyframe_gpu_time_hours": 55.59,
       "llm_execution_time_hours": 159.5,
       "llm_cost_usd": 356.889,
-      "note": "Tổng hợp từ stages.<id>.resources (stage 02, 04 đến 08). Thời gian LLM của stage 02, 04, 05, 07 có gồm sleep giữa các lần gọi API nên chỉ mang tính tham khảo."
+      "note": "Tổng hợp từ stages.<id>.resources (stage 01, 02, 04_corrected, 04_event_keyframes, 05 đến 08). Thời gian LLM của stage 02, 04_corrected, 05, 07 có gồm sleep giữa các lần gọi API nên chỉ mang tính tham khảo."
     },
     "note": "Chỉ dùng một phần dataset gốc của AIC 2023 và AIC 2025."
   },
@@ -25,21 +26,21 @@
       "success": "Xử lý thành công toàn bộ.",
       "partial": "Chỉ một phần event thành công. Không áp dụng cho correct_status ở cấp video (ép success).",
       "failed": "Thất bại hoàn toàn.",
-      "skipped": "Bỏ qua do điều kiện đầu vào chưa đạt: ở 04 khi status của 03 khác success hoặc không còn event nào sau khi loại intro/outro và ads; ở 05 đến 08 khi correct_status khác success; ở cấp event khi text rỗng. Ngoài ra tin tức thời sự tổng hợp cố ý không tóm tắt/trích keywords toàn transcript.",
-      "empty": "Events rỗng. Chỉ có ý nghĩa ở 02: status = empty khi whisper không có segment nào (từ 04 gọi là group_status). Ở 05 đến 08, stage ghi skipped khi events rỗng."
+      "skipped": "Bỏ qua do điều kiện đầu vào chưa đạt: ở 04_corrected khi status của 03 khác success hoặc không còn event nào sau khi loại intro/outro và ads; ở 05 đến 08 khi correct_status khác success; ở cấp event khi text rỗng. Ngoài ra tin tức thời sự tổng hợp cố ý không tóm tắt/trích keywords toàn transcript.",
+      "empty": "Events rỗng. Chỉ có ý nghĩa ở 02: status = empty khi whisper không có segment nào (từ 04_corrected gọi là group_status). Ở 05 đến 08, stage ghi skipped khi events rỗng."
     },
     "status_flow": {
-      "02_grouped": "status (từ 04 gọi là group_status) = success | failed (sau 3 lần thử, events = []) | empty (video không có segment, events = []).",
+      "02_grouped": "status (từ 04_corrected gọi là group_status) = success | failed (sau 3 lần thử, events = []) | empty (video không có segment, events = []).",
       "04_corrected": "status của 03 khác success thì ghi correct_status = skipped, group_status = status đó (unknown nếu thiếu) và events lấy nguyên từ input (thực tế là []). Ngược lại chỉ giữ và xử lý các event có tag content (event thiếu tag coi là content). Nếu không còn event nào thì ghi correct_status = skipped, group_status = success và events = []; còn event thì correct_status = success | partial | failed tính theo từng batch 10 event.",
       "05_to_08": "Cổng kiểm tra: correct_status phải là success mới gọi LLM. Nếu không, 05 đến 08 giữ nguyên record và chỉ thêm status của stage = skipped (summary_status, transcript_summary_status, event_keywords_status, transcript_keywords_status); riêng 06 ghi thêm transcript_summary = null. Events rỗng cũng ghi status của stage = skipped. 06 và 08 còn tự bỏ qua khi VIDEO_TOPIC = 'Tin tức thời sự' (transcript_summary = '', transcript_keywords = []).",
       "event_level": "Event có text rỗng được đặt summary_status / keywords_status = skipped và không tính vào success hay failed của video.",
       "observed_no_events": "Khi group_status = empty, kéo theo correct_status, summary_status, transcript_summary_status, event_keywords_status và transcript_keywords_status đều = skipped. Trường hợp có segment nhưng toàn event intro/outro hoặc ads không xuất hiện trong toàn bộ dữ liệu vì video có segment luôn có event content.",
-      "unreachable_branches": "Nhánh events rỗng ở 05 đến 08 chỉ chạy khi correct_status = success mà events = []. 04 không ghi trường hợp này thành success nên trên thực tế không xảy ra."
+      "unreachable_branches": "Nhánh events rỗng ở 05 đến 08 chỉ chạy khi correct_status = success mà events = []. 04_corrected không ghi trường hợp này thành success nên trên thực tế không xảy ra."
     },
     "event_tag_values": {
-      "content": "Nội dung chính của video. Từ 04_corrected trở đi chỉ giữ event có tag này (event thiếu tag được coi là content).",
-      "intro/outro": "Phần mở đầu hoặc kết thúc. Bị loại từ 04_corrected.",
-      "ads": "Quảng cáo. Bị loại từ 04_corrected."
+      "content": "Nội dung chính của video. Nhánh text (từ 04_corrected trở đi) chỉ giữ event có tag này (event thiếu tag được coi là content).",
+      "intro/outro": "Phần mở đầu hoặc kết thúc. Bị loại từ 04_corrected; vẫn được giữ ở 04_event_keyframes.",
+      "ads": "Quảng cáo. Bị loại từ 04_corrected; vẫn được giữ ở 04_event_keyframes."
     },
     "terms": {
       "segment": "Một đoạn lời thoại do Whisper tạo ra, gồm start, end, text.",
@@ -52,11 +53,12 @@
       "video_id": "ID video, ví dụ L01_V001. Cũng là key khi join metadata giữa các stage.",
       "video_prefix_upper": "Phần trước _V của video_id, ví dụ L21 (không có hậu tố a-e).",
       "video_prefix_lower": "video_prefix_upper viết thường, ví dụ l21.",
-      "topic": "Chủ đề của video, dùng để chọn file prompt trong benchmark/prompts/."
+      "topic": "Chủ đề của video, dùng để chọn file prompt trong benchmark/prompts/.",
+      "group": "Tên group (xem mục groups), ví dụ L26-b; dùng trong tên thư mục và file output của 04_event_keyframes."
     },
     "units": "Đơn vị nằm trong tên field: size_gb dùng cho video gốc, size_mb dùng cho các dataset còn lại.",
     "resources": {
-      "compute": "gpu (chạy Whisper) hoặc llm_api (gọi API LLM).",
+      "compute": "gpu (chạy Whisper, trích keyframe) hoặc llm_api (gọi API LLM).",
       "execution_time_hours": "Tổng thời gian chạy cộng dồn của stage (không tính theo wall-clock khi chạy song song), tính bằng giờ, làm tròn 2 chữ số (ví dụ 0.09 giờ khoảng 5.5 phút).",
       "execution_time_includes_sleep": "true nếu thời gian có gồm sleep giữa các lần gọi API để tránh lỗi rate limit. Khi đó con số chỉ mang tính tham khảo, không phản ánh thời gian xử lý thực.",
       "cost_usd": "Chi phí gọi API (USD); null nếu không áp dụng hoặc chưa ghi nhận.",
@@ -405,6 +407,58 @@
       ]
     },
 
+    "04_event_keyframes": {
+      "order": 4,
+      "track": "keyframes",
+      "kind": "data",
+      "legacy_id": "04_extract_keyframes_by_event",
+      "description": "Chạy song song với 04_corrected. Dùng PySceneDetect (ContentDetector, tham số mặc định) để tách cảnh, lấy frame ở giữa mỗi cảnh; đoạn không phát hiện được cảnh thì lấy frame ở giữa đoạn. Trích cho từng event (mọi tag) và thêm một lượt trên toàn thời lượng chính của video (đã trừ intro đầu và outro cuối).",
+      "inputs": ["00_raw_videos", "aux_map_keyframes", "aux_whisper_metadata", "03_grouped_revised"],
+      "inherits_from": "03_grouped_revised",
+      "reads_fields": ["events[].start", "events[].end", "events[].tag"],
+      "adds_fields": {
+        "events[].keyframes": "Danh sách keyframe của event.",
+        "video_keyframes": "Keyframe từ lượt quét toàn thời lượng chính, đã bỏ các frame trùng tên file với keyframe của event.",
+        "num_duplicate_keyframes_removed": "Số entry bị loại do trùng tên file.",
+        "keyframe_disk_check": "Đối chiếu JSON với ảnh trên đĩa: expected_count, found_on_disk_count, missing_on_disk, extra_on_disk.",
+        "ads_frames": "Bản sao các event có tag ads (gồm cả keyframes).",
+        "intro_outro_frames": "Bản sao các event có tag intro/outro (gồm cả keyframes).",
+        "keyframes[].frame_ID": "Số thứ tự keyframe trong video (bắt đầu từ 0, có thể không liên tục).",
+        "keyframes[].frame_idx": "round(thời điểm * fps), fps lấy từ aux_map_keyframes, giới hạn trong số frame của video.",
+        "keyframes[].frame_path": "Đường dẫn tương đối tới ảnh.",
+        "keyframes[].video_ID": "ID video.",
+        "keyframes[].timestamp": "Thời điểm dạng chuỗi (timedelta).",
+        "keyframes[].time_in_seconds": "Thời điểm tính bằng giây."
+      },
+      "slug": null,
+      "version": "latest",
+      "pinned_version": null,
+      "format": "json + jpg",
+      "model": null,
+      "size_mb": null,
+      "resources": {
+        "compute": "gpu",
+        "execution_time_hours": 55.59,
+        "cost_usd": null
+      },
+      "num_files": null,
+      "root_key": "video_id",
+      "paths": {
+        "event_keyframes_json": "videos-{group}-whisper/transcripts/{video_id}_transcript_event.json",
+        "keyframe_jpg": "key_frame_folder_videos-{group}/keyframe_{video_id}/{video_id}_{frame_idx}_{time_in_seconds}.jpg",
+        "group_keyframes_json": "key_frame_folder_videos-{group}.json",
+        "validation_report_json": "key_frame_folder_videos-{group}_validation_errors.json"
+      },
+      "notes": [
+        "Chạy trên môi trường GPU để tăng tốc; tổng thời gian cho toàn bộ dữ liệu là 200140.4 giây (khoảng 55.59 giờ).",
+        "Không lọc tag và không có cổng kiểm tra status.",
+        "Video không có event vẫn được trích video_keyframes trên toàn thời lượng.",
+        "Danh sách video lấy từ transcript của 03 nên L25_V029 không có keyframe ở stage này.",
+        "Bỏ qua video thiếu file mp4, thiếu hoặc rỗng CSV map-keyframes, hoặc không đọc được tổng số frame.",
+        "frame_idx được kiểm tra lại với map-keyframes; lỗi ghi vào validation_report_json."
+      ]
+    },
+
     "05_event_summarized": {
       "order": 5,
       "track": "summary",
@@ -438,7 +492,7 @@
       },
       "notes": [
         "text_lst bị bỏ từ stage này (đã xác nhận).",
-        "events[].correct_status bị bỏ từ stage này; trạng thái hiệu đính chỉ còn ở cấp video (correct_status), đã được ép success ở stage 04.",
+        "events[].correct_status bị bỏ từ stage này; trạng thái hiệu đính chỉ còn ở cấp video (correct_status), đã được ép success ở stage 04_corrected.",
         "Output của mỗi event chỉ gồm text, summary, summary_status.",
         "Mỗi event gọi LLM một lần, tối đa 3 lần thử."
       ]
@@ -606,6 +660,7 @@
         "correct_status": "bỏ ở 05_event_summarized; trạng thái hiệu đính chỉ còn ở cấp video."
       }
     },
-    "mapping_back": "Event thứ i trong record cuối ứng với event thứ i trong số các event có tag khác 'intro/outro' và 'ads' của 03_grouped_revised (cùng video, giữ nguyên thứ tự). Từ đó lấy lại event_id, start, end, seg_lst, text_lst."
+    "mapping_back": "Event thứ i trong record cuối ứng với event thứ i trong số các event có tag khác 'intro/outro' và 'ads' của 03_grouped_revised (cùng video, giữ nguyên thứ tự). Từ đó lấy lại event_id, start, end, seg_lst, text_lst.",
+    "keyframes_join": "Keyframe không nằm trong record cuối. Join theo video_id với 04_event_keyframes; event thứ i của record cuối ứng với event thứ i có tag khác 'intro/outro' và 'ads' trong output đó."
   }
 }
