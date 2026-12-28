@@ -18,7 +18,7 @@ dataset/
 00_raw_videos → 01_whisper → 02_grouped → 03_grouped_revised
 03_grouped_revised ─┬→ 04_corrected → 05_event_summarized → 06_transcript_summarized
                     │               → 07_event_keywords → 08_transcript_keywords (final)
-                    └→ 04_event_keyframes
+                    └→ 04_event_keyframes → 05_keyframe_noise
 ```
 
 `04_corrected` and `04_event_keyframes` are parallel branches of stage 03. `04_event_keyframes` also reads the source videos, `aux_map_keyframes` and `aux_whisper_metadata`.
@@ -30,11 +30,24 @@ dataset/
 | `02_grouped` | Groups segments into events | Gemini 3.6 Flash | `halett/collected-event-transcripts` | 1 |
 | `03_grouped_revised` | Fixes boundaries, adds tags | Manual revision | `halett/revised-event-transcripts` | 2 |
 | `04_corrected` | Fixes text, keeps content events | Gemini 3.6 Flash | `thuyhalt/corrected-event-transcripts` | 1 |
-| `04_event_keyframes` | Keyframes per event and per video | PySceneDetect `ContentDetector` | TODO | TODO |
+| `04_event_keyframes` | Keyframes per event and per video | PySceneDetect `ContentDetector` | see below | see below |
 | `05_event_summarized` | Summary per event | Gemini 3.6 Flash | `thuyhalt/summarized-event-transcripts` | 2 |
+| `05_keyframe_noise` | Flags transition effects on keyframes | Qwen2-VL-7B-Instruct (4-bit) | `halett/noise-keyframe-annotation` | 1 |
 | `06_transcript_summarized` | Summary per video | Gemini 3.6 Flash | `halett/summarized-transcripts` | 6 |
 | `07_event_keywords` | Keywords per event | Gemini 3.6 Flash | `halett/event-keyword-transcripts` | 6 |
 | `08_transcript_keywords` | Keywords per video | Gemini 3.6 Flash | `halett/transcript-keyword-transcripts` | 3 |
+
+`04_event_keyframes` datasets:
+
+| Content | Slug | Pinned |
+|---|---|---|
+| Images, part 1 | `thuyhalt/scenedetect-keyframes-folder-01-06` | 2 |
+| Images, part 2 | `thuyhalt/scenedetect-keyframes-folder-07-12` | 2 |
+| Images, part 3 | `thuyhalt/scenedetect-keyframes-folder-13-18` | 1 |
+| Images, part 4 | `thuyhalt/scenedetect-keyframes-folder-19-26b` | 2 |
+| Images, part 5 | `thuyhalt/scenedetect-keyframes-folder-26c-30` | 1 |
+| Combined annotation | `halett/scenedetect-keyframes-annotation` | 2 |
+| Per-video records | `halett/event-keyframe-transcripts` | 4 |
 
 Auxiliary datasets:
 
@@ -59,10 +72,10 @@ One record per video, keyed by `video_id` (for example `L01_V001`).
 | `group_status` | string | `success` or `empty` |
 | `correct_status` | string | `success` or `skipped` |
 | `summary_status` | string | `success` or `skipped` |
-| `transcript_summary_status` | string | `skipped` for news and empty videos |
+| `transcript_summary_status` | string | `success` or `skipped` (news and empty videos) |
 | `transcript_summary` | string or null | `""` for news, `null` for empty videos |
 | `event_keywords_status` | string | `success` or `skipped` |
-| `transcript_keywords_status` | string | `skipped` for news and empty videos |
+| `transcript_keywords_status` | string | `success` or `skipped` (news and empty videos) |
 | `transcript_keywords` | list[string] | `[]` for news, **absent** for empty videos |
 | `events` | list[event] | `[]` for empty videos |
 
@@ -70,7 +83,7 @@ Each event has `text`, `summary`, `summary_status`, `keywords` and `keywords_sta
 
 ### Keyframe record (04_event_keyframes)
 
-One JSON file per video (`{video_id}_transcript_event.json`), keyed by `video_id`. It keeps the stage 03 fields, including all tags, and adds:
+One JSON file per video (`videos-{group}-whisper/transcripts/{video_id}_transcript.json`), keyed by `video_id`. It keeps the stage 03 fields, including all tags, and adds:
 
 | Field | Notes |
 |---|---|
@@ -80,7 +93,31 @@ One JSON file per video (`{video_id}_transcript_event.json`), keyed by `video_id
 | `num_duplicate_keyframes_removed` | Number of duplicate entries removed |
 | `keyframe_disk_check` | Comparison of the JSON with the saved images |
 
-Each keyframe has `frame_ID`, `frame_idx`, `frame_path`, `video_ID`, `timestamp` and `time_in_seconds`. Images are named `{video_id}_{frame_idx}_{time_in_seconds}.jpg`.
+Each keyframe has `frame_ID`, `frame_idx`, `frame_path`, `video_ID`, `timestamp` and `time_in_seconds`. Images are stored as:
+
+```
+key_frame_folder_videos-{group}/keyframe_{video_id}/{video_id}_{frame_idx}_{time_in_seconds}.jpg
+```
+
+### Keyframe noise labels (05_keyframe_noise)
+
+`combined_keyframes.json` keeps the keyframe fields and adds:
+
+| Field | Type | Notes |
+|---|---|---|
+| `is_transition` | bool or `"unknown"` | `true` means the frame shows a transition effect |
+| `type` | string | Transition type, `none` or `unknown` |
+| `reason` | string | Short English reason from the model, or `unknown` |
+
+To keep only clean frames, test `is_transition` against `false` explicitly. The string `"unknown"` is truthy.
+
+```python
+clean = [k for k in keyframes.values() if k["is_transition"] is False]
+```
+
+Keys in this file are renumbered and do not match the stage 04 keys. Join the two files on `frame_path`.
+
+The dataset also includes `noise_report_by_group.csv` and `noise_report_by_group.json`. They group L26-a to L26-e as L26.
 
 ### Recovering timestamps
 
@@ -146,22 +183,23 @@ The extraction notebook uses their `pts_time` (seconds), `fps` and `frame_idx` c
 An exact rebuild is not possible: stage 03 was revised by hand and LLM outputs can vary between runs. To reproduce the released data, download the pinned versions. To re-run the pipeline:
 
 1. **Get the videos** from the per-group Kaggle datasets (178.76 GB).
-2. **Transcribe (01).** Separate vocals with Demucs `mdx_extra`, then run faster-whisper with these settings:
+2. **Transcribe (01)** with `01_whisper.ipynb`. Separate vocals with Demucs `mdx_extra`, then run faster-whisper with these settings:
    - `large-v3`, `language="vi"`, `compute_type="float16"`, `beam_size=5`, `temperature=0.0`
    - `word_timestamps=True`, `condition_on_previous_text=False`
    - `no_speech_threshold=0.6`, `log_prob_threshold=-1.0`, `compression_ratio_threshold=2.4`
    - VAD on: `min_silence_duration_ms=500`, `speech_pad_ms=200`
    - Drop segments with `no_speech_prob >= 0.6` or matching the like/share/subscribe regex, then number the segments.
-3. **Group (02)** with `dataset/prompts/02_group_events_{topic}.txt`. A result is accepted only if it covers every segment in order (up to 3 attempts).
+3. **Group (02)** with `02_group_events.ipynb` and `dataset/prompts/02_group_events_{topic}.txt`. A result is accepted only if it covers every segment in order (up to 3 attempts).
 4. **Revise (03).** Use the published dataset. Changes are listed in `change_report.xlsx`.
-5. **Correct (04_corrected)** in batches of 10 events (up to 3 attempts). Drop `intro/outro` and `ads`.
-6. **Extract keyframes (04_event_keyframes)** with `04_extract_keyframes_by_event.ipynb`. List the groups and their input folders in `GROUPS`; one run can process one, several or all groups. This step can run in parallel with step 5.
-7. **Summarize (05, 06).** One call per event (up to 3 attempts), then one per non-news video (up to 5 attempts).
-8. **Extract keywords (07, 08).** Stage 07 uses `dataset/prompts/07_get_event_keywords_{topic}.txt`. Stage 08 runs on non-news videos only.
+5. **Correct (04_corrected)** with `04_correct_events.ipynb`, in batches of 10 events (up to 3 attempts). `intro/outro` and `ads` events are dropped.
+6. **Extract keyframes (04_event_keyframes)** with `04_extract_keyframes_by_event.ipynb`. List the groups and their input folders in `GROUPS`. The notebook writes one combined annotation per group; merging them into `combined_keyframes.json` is not included. This step can run in parallel with step 5.
+7. **Label keyframe noise (05_keyframe_noise)** with `05_detect_keyframes_noise.ipynb`. Each run processes one group, split into 20 shards. The later cells (parsing and merging shards, labelling by `frame_path`, statistics) are illustrative only, because merging depends on how the shards were run.
+8. **Summarize** with `05_summarize_events.ipynb` (one call per event, up to 3 attempts), then `06_summarize_transcripts.ipynb` (one call per non-news video, up to 5 attempts).
+9. **Extract keywords** with `07_get_event_keywords.ipynb` (uses `dataset/prompts/07_get_event_keywords_{topic}.txt`), then `08_get_transcript_keywords.ipynb` (non-news videos only).
 
-Stages 05–08 call the LLM only when `correct_status = success`.
+Stages `05_event_summarized` and 06–08 call the LLM only when `correct_status = success`. Set `VIDEO_TOPIC` to match each group; stages 06 and 08 skip news only when it is exactly `Tin tức thời sự`.
 
-**TODO:** add the repository link, the remaining script or notebook names, environment file and run commands.
+**TODO:** add the repository link, environment file and run commands.
 
 ### Recorded cost
 
@@ -171,7 +209,8 @@ Stages 05–08 call the LLM only when `correct_status = success`.
 | 02 | 26.1* | 22.91 |
 | 04_corrected | 20.1* | 53.64 |
 | 04_event_keyframes (GPU) | 55.59 | not recorded |
-| 05 | 56.0* | 133.93 |
+| 05_event_summarized | 56.0* | 133.93 |
+| 05_keyframe_noise (GPU) | 968.85 | not recorded |
 | 06 | 0.9 | 7.02 |
 | 07 | 55.8* | 133.41 |
 | 08 | 0.6 | 5.98 |
@@ -200,8 +239,4 @@ Stages 05–08 call the LLM only when `correct_status = success`.
 - Only exact filename duplicates are removed, so near-identical frames can remain.
 - `video_keyframes` can include ad frames. Only an `intro/outro` event at the very start or end is excluded from the main duration.
 - `frame_ID` may have gaps, and may repeat if a frame fails to decode.
-
-**Schema**
-
-- The final record drops timestamps, so it depends on stage 03 and event order.
-- News videos have no video-level summary or keywords.
+- Noise labels come from a single frame each and their accuracy has not been measured. About 2% of frames are flagged in news groups and 0.16–0.87% in other groups.
