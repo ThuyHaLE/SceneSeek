@@ -32,7 +32,7 @@ dataset/
 | `04_corrected` | Fixes text, keeps content events | Gemini 3.6 Flash | `thuyhalt/corrected-event-transcripts` | 1 |
 | `04_event_keyframes` | Keyframes per event and per video | PySceneDetect `ContentDetector` | see below | see below |
 | `05_event_summarized` | Summary per event | Gemini 3.6 Flash | `thuyhalt/summarized-event-transcripts` | 2 |
-| `05_keyframe_noise` | Flags transition effects on keyframes | Qwen2-VL-7B-Instruct (4-bit) | `halett/noise-keyframe-annotation` | 1 |
+| `05_keyframe_noise` | Flags transition effects on keyframes | Qwen2-VL-7B-Instruct (4-bit) | `halett/noise-keyframe-annotation` | 2 |
 | `06_transcript_summarized` | Summary per video | Gemini 3.6 Flash | `halett/summarized-transcripts` | 6 |
 | `07_event_keywords` | Keywords per event | Gemini 3.6 Flash | `halett/event-keyword-transcripts` | 6 |
 | `08_transcript_keywords` | Keywords per video | Gemini 3.6 Flash | `halett/transcript-keyword-transcripts` | 3 |
@@ -106,7 +106,7 @@ key_frame_folder_videos-{group}/keyframe_{video_id}/{video_id}_{frame_idx}_{time
 | Field | Type | Notes |
 |---|---|---|
 | `is_transition` | bool or `"unknown"` | `true` means the frame shows a transition effect |
-| `type` | string | Transition type, `none` or `unknown` |
+| `type` | string | Raw model output. Every flagged frame has `fade/dissolve/wipe/blur_cut/none`, so it does not identify the transition type |
 | `reason` | string | Short English reason from the model, or `unknown` |
 
 To keep only clean frames, test `is_transition` against `false` explicitly. The string `"unknown"` is truthy.
@@ -174,13 +174,21 @@ The organizers' keyframe CSVs are at:
 map-keyframes-{source}/map-keyframes/{video_id}.csv    # source: aic23-b1, aic23-b2, aic25-b1
 ```
 
-The extraction notebook uses their `pts_time` (seconds), `fps` and `frame_idx` columns. It computes `frame_idx = round(time * fps)` and checks the result against the CSV.
+The extraction notebook uses their `pts_time` (seconds), `fps` and `frame_idx` columns. It computes `frame_idx = round(time * fps)` and checks the result against the CSV. The CSV values can be one frame lower than the rounded ones, apparently because of floating-point truncation.
 
-**TODO:** document the remaining CSV columns, and verify that event times and keyframe times share the same time base (the notebook assumes they do).
+| Column | Meaning |
+|---|---|
+| `n` | 1-based index of the keyframe within the video |
+| `pts_time` | Timestamp in seconds |
+| `fps` | Frame rate of the video |
+| `frame_idx` | 0-based frame number, approximately `pts_time * fps` |
+
+
+**Time base.** Checked with ffprobe on 1,438 videos (`L25_V029` is unreadable): video and audio streams both start at 0 and the nominal and average frame rates match, so event times and keyframe times share the same time base. The maximum error against the organizers' CSVs is 0.04 s (at most one frame). A visual spot check of 25 event starts in 5 videos showed no systematic offset.
 
 ## Build from scratch
 
-An exact rebuild is not possible: stage 03 was revised by hand and LLM outputs can vary between runs. To reproduce the released data, download the pinned versions. To re-run the pipeline:
+An exact rebuild is not possible: stage 03 was revised by hand and LLM outputs can vary between runs. To reproduce the released data, download the pinned versions. The main steps of the pipeline are:
 
 1. **Get the videos** from the per-group Kaggle datasets (178.76 GB).
 2. **Transcribe (01)** with `01_whisper.ipynb`. Separate vocals with Demucs `mdx_extra`, then run faster-whisper with these settings:
@@ -199,7 +207,11 @@ An exact rebuild is not possible: stage 03 was revised by hand and LLM outputs c
 
 Stages `05_event_summarized` and 06–08 call the LLM only when `correct_status = success`. Set `VIDEO_TOPIC` to match each group; stages 06 and 08 skip news only when it is exactly `Tin tức thời sự`.
 
-**TODO:** add the repository link, environment file and run commands.
+### About the notebooks
+
+The notebooks in `dataset/pipeline/` are simplified versions of the code used to build the dataset. They show the method and main settings of each stage, not the original end-to-end scripts.
+
+Because of the data size, processing on Kaggle was split by group, and the outputs were then combined and published as Kaggle datasets. Input paths, group settings and merge steps may need to be adapted before running. To use the data itself, download the pinned versions.
 
 ### Recorded cost
 
@@ -217,6 +229,8 @@ Stages `05_event_summarized` and 06–08 call the LLM only when `correct_status 
 | **LLM total** | **159.5** | **356.89** |
 
 \* Includes sleep between API calls, so it overstates processing time. Hours are cumulative, not wall-clock.
+
+\* **Stage 05_keyframe_noise is optional.** It was an experiment and no later stage depends on it. It took 968.85 GPU hours to flag 1.83% of frames (2.42% in news groups, under 1% elsewhere), and label accuracy has not been measured. The released labels are available for download, so there is no need to re-run it to use them. If you apply it to new data, consider running only the groups where transitions matter, or batching the inference (the notebook processes one image at a time).
 
 ## Known limitations
 
@@ -239,4 +253,5 @@ Stages `05_event_summarized` and 06–08 call the LLM only when `correct_status 
 - Only exact filename duplicates are removed, so near-identical frames can remain.
 - `video_keyframes` can include ad frames. Only an `intro/outro` event at the very start or end is excluded from the main duration.
 - `frame_ID` may have gaps, and may repeat if a frame fails to decode.
-- Noise labels come from a single frame each and their accuracy has not been measured. About 2% of frames are flagged in news groups and 0.16–0.87% in other groups.
+- Noise labels come from a single frame each and their accuracy has not been measured. In the current run, 5,944 of 325,453 frames are flagged (1.83%): 2.42% in news groups (L01–L22), 0.01% in L26 and 0.16–0.87% in the other groups.
+- The `type` field cannot be used to filter by transition type. `reason` describes the effect in English and can serve as a rough reference; its accuracy has not been verified.

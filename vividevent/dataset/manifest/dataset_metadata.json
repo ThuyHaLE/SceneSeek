@@ -1,5 +1,5 @@
 {
-  "benchmark_version": "0.1",
+  "dataset_version": "0.1",
   "schema_version": "0.2",
   "kaggle_url_template": "https://www.kaggle.com/datasets/{slug}",
 
@@ -54,7 +54,7 @@
       "video_id": "ID video, ví dụ L01_V001. Cũng là key khi join metadata giữa các stage.",
       "video_prefix_upper": "Phần trước _V của video_id, ví dụ L21 (không có hậu tố a-e).",
       "video_prefix_lower": "video_prefix_upper viết thường, ví dụ l21.",
-      "topic": "Chủ đề của video, dùng để chọn file prompt trong benchmark/prompts/.",
+      "topic": "Chủ đề của video, dùng để chọn file prompt trong dataset/prompts/.",
       "group": "Key của từng group trong dict GROUPS ở notebook 04_extract_keyframes_by_event."
     },
     "units": "Đơn vị nằm trong tên field: size_gb dùng cho video gốc, size_mb dùng cho các dataset còn lại.",
@@ -180,7 +180,9 @@
         }
       },
       "notes": [
-        "Số CSV của từng group nằm ở groups.<group>.num_keyframe_csv."
+        "Số CSV của từng group nằm ở groups.<group>.num_keyframe_csv.",
+        "Cột CSV: n (thứ tự keyframe, bắt đầu từ 1), pts_time (giây), fps, frame_idx (bắt đầu từ 0, xấp xỉ pts_time * fps; có thể nhỏ hơn giá trị round() 1 frame).",
+        "Đã kiểm tra bằng ffprobe trên 1438 video: video và audio stream đều bắt đầu ở 0, nên thời gian event và keyframe cùng time base."
       ]
     },
 
@@ -307,7 +309,7 @@
       "pinned_version": 1,
       "format": "json",
       "model": "google/gemini-3.6-flash",
-      "prompt_file": "benchmark/prompts/02_group_events_{topic}.txt",
+      "prompt_file": "dataset/prompts/02_group_events_{topic}.txt",
       "size_mb": 30.18,
       "resources": {
         "compute": "llm_api",
@@ -320,7 +322,7 @@
         "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
       },
       "notes": [
-        "Prompt được điều chỉnh theo chủ đề video, lấy từ benchmark/prompts/02_group_events_{topic}.txt; build_prompt trong notebook chỉ là khung để điền.",
+        "Prompt được điều chỉnh theo chủ đề video, lấy từ dataset/prompts/02_group_events_{topic}.txt; build_prompt trong notebook chỉ là khung để điền.",
         "Kết quả chỉ được nhận khi các nhóm phủ đủ mọi segment đúng thứ tự; tối đa 3 lần thử."
       ]
     },
@@ -344,7 +346,7 @@
       "version": "latest",
       "pinned_version": 2,
       "format": "json",
-      "model": "google/gemini-3.6-flash",
+      "model": null,
       "size_mb": 42.77,
       "num_files": 1439,
       "num_files_by_type": {
@@ -554,7 +556,7 @@
       "reads_fields": ["frame_path"],
       "adds_fields": {
         "is_transition": "bool, hoặc chuỗi 'unknown' khi frame không có kết quả. true nghĩa là frame bị đánh giá dính hiệu ứng chuyển cảnh.",
-        "type": "string. Loại chuyển cảnh do model trả về, 'none' khi không có, 'unknown' khi không có kết quả.",
+        "type": "string. Chuỗi thô do model trả về; ở frame noise luôn là 'fade/dissolve/wipe/blur_cut/none' nên không phân loại được. 'unknown' khi không có kết quả.",
         "reason": "string. Lý do ngắn (tiếng Anh) do model đưa ra, 'unknown' khi không có kết quả."
       },
       "report_fields": {
@@ -565,14 +567,14 @@
         "matched_noise": "Số frame noise trong combined_keyframes.json.",
         "keyframes_total": "Tổng số keyframe của group trong combined_keyframes.json.",
         "unknown": "Số keyframe có is_transition = 'unknown'.",
-        "top_types": "3 loại noise nhiều nhất (chỉ có trong bản JSON)."
+        "top_types": "3 giá trị type xuất hiện nhiều nhất (chỉ có trong bản JSON). Ở lần chạy đã publish chỉ có một giá trị nên không mang thông tin phân loại."
       },
       "slug": "halett/noise-keyframe-annotation",
       "version": "latest",
-      "pinned_version": 1,
+      "pinned_version": 2,
       "format": "json",
       "model": "Qwen/Qwen2-VL-7B-Instruct",
-      "size_mb": 113.53,
+      "size_mb": 113.87,
       "resources": {
         "compute": "gpu",
         "execution_time_hours": 968.85,
@@ -593,14 +595,16 @@
         "Model chạy local, nạp 4-bit (bitsandbytes), max_new_tokens = 128, xử lý lần lượt từng ảnh.",
         "Notebook 05_detect_keyframes_noise ghi kết quả thô của model thành 20 shard cho mỗi group (N_SHARDS = 20, shard_batch 0 đến 4, mỗi batch 4 shard; mỗi lần chạy xử lý một group).",
         "Ảnh có trong annotation nhưng không có trên đĩa bị bỏ qua.",
-        "Tỷ lệ frame bị gắn noise: khoảng 2% mỗi group tin tức, khoảng 0.16 đến 0.87% mỗi group khác. Chưa phải thước đo độ chính xác.",
-        "Tổng 968.85 giờ, gồm 713.05 giờ (khoảng 74%) cho nhóm tin tức và 255.80 giờ cho các nhóm khác. Có thể bỏ các nhóm có tỷ lệ noise thấp hoặc chạy song song để giảm thời gian.",
         "combined_keyframes.json giữ các field keyframe của 04_event_keyframes và thêm is_transition, type, reason; dùng is_transition = false để lọc frame sạch.",
         "Ví dụ: {'is_transition': false, 'type': 'none', 'reason': 'No visible transition effect'}.",
         "Kết quả được ghép vào annotation của 04_event_keyframes theo frame_path.",
         "Key của combined_keyframes.json được đánh số lại theo group, không trùng với key ở 04; join giữa hai file bằng frame_path.",
         "Để lấy frame sạch, lọc is_transition == false; không dùng phép phủ định vì chuỗi 'unknown' được coi là true.",
-        "Phần sau của cùng notebook (parse và gộp shard, gắn nhãn theo frame_path, thống kê) chỉ mang tính minh họa vì cách gộp tùy vào cách xử lý shard. Frame không có kết quả được gán 'unknown'."
+        "Phần sau của cùng notebook (parse và gộp shard, gắn nhãn theo frame_path, thống kê) chỉ mang tính minh họa vì cách gộp tùy vào cách xử lý shard. Frame không có kết quả được gán 'unknown'.",
+        "Kết quả lần chạy đã publish: 325453 frame, tất cả đều khớp theo frame_path (unknown = 0), 5944 frame bị gắn noise (1.83%).",
+        "Nhóm tin tức (L01 đến L22): 5809/240242 frame noise (2.42%). Các nhóm còn lại (L23 đến L30), không tính L26, là 129/27722 (0.47%). Riêng nhóm dạy nấu ăn (L26) chiếm 0.01%.",
+        "Tổng 968.85 giờ, gồm 713.05 giờ (khoảng 74%) cho nhóm tin tức và 255.80 giờ cho các nhóm khác. Có thể bỏ các nhóm có tỷ lệ noise thấp hoặc chạy song song để giảm thời gian.",
+        "Ở mọi frame noise, type đều là chuỗi 'fade/dissolve/wipe/blur_cut/none' do model trả về nguyên văn, nên không dùng field này để phân loại. Loại hiệu ứng có thể tham khảo ở reason (mô tả ngắn bằng tiếng Anh, chưa kiểm chứng độ chính xác)."
       ]
     },
 
@@ -657,7 +661,7 @@
       "pinned_version": 6,
       "format": "json",
       "model": "google/gemini-3.6-flash",
-      "prompt_file": "benchmark/prompts/07_get_event_keywords_{topic}.txt",
+      "prompt_file": "dataset/prompts/07_get_event_keywords_{topic}.txt",
       "size_mb": 36.72,
       "resources": {
         "compute": "llm_api",
@@ -670,7 +674,7 @@
         "transcript_json": "videos-{video_prefix_lower}-whisper/transcripts/{video_id}_transcript.json"
       },
       "notes": [
-        "Prompt được điều chỉnh theo chủ đề video, lấy từ benchmark/prompts/07_get_event_keywords_{topic}.txt; build_prompt trong notebook chỉ là khung để điền.",
+        "Prompt được điều chỉnh theo chủ đề video, lấy từ dataset/prompts/07_get_event_keywords_{topic}.txt; build_prompt trong notebook chỉ là khung để điền.",
         "Notebook đặt DELAY_BETWEEN_CALLS = 60 giây. Với 16139 event trên 1401 video, mức này cần khoảng 245.6 giờ sleep, lớn hơn thời gian ghi nhận, nên lần chạy thực tế không dùng đúng cấu hình này cho toàn bộ dữ liệu."
       ]
     },
@@ -732,7 +736,7 @@
       "keywords_status": "success"
     },
     "observed": {
-      "source": "Report cross-check stage 01 đến 08: benchmark/reports/final_check/ (status.csv, issues.csv).",
+      "source": "Report cross-check stage 01 đến 08: dataset/reports/final_check/ (status.csv, issues.csv).",
       "num_issues": 0,
       "num_records": 1438,
       "num_events": 16139,
