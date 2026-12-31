@@ -14,11 +14,36 @@ dataset/
 
 ## Data layers
 
-```
-00_raw_videos → 01_whisper → 02_grouped → 03_grouped_revised
-03_grouped_revised ─┬→ 04_corrected → 05_event_summarized → 06_transcript_summarized
-                    │               → 07_event_keywords → 08_transcript_keywords (final)
-                    └→ 04_event_keyframes → 05_keyframe_noise
+```mermaid
+flowchart TD
+    raw[("00_raw_videos<br/>1,439 MP4")]
+    raw --> s01["01_whisper<br/>Demucs + Whisper large-v3"]
+    s01 --> s02["02_grouped<br/>Gemini: group segments into events"]
+    s02 --> s03["03_grouped_revised<br/>Manual boundary fixes + tags"]
+
+    subgraph TEXT["Text branch"]
+        s04["04_corrected<br/>Fix text, keep content only"]
+        s05["05_event_summarized<br/>Summary per event"]
+        s06["06_transcript_summarized<br/>Summary per video"]
+        s07["07_event_keywords<br/>Keywords per event"]
+        s08[("08_transcript_keywords<br/>Final record")]
+        s04 --> s05 --> s06 --> s07 --> s08
+    end
+
+    subgraph KF["Keyframe branch"]
+        k04["04_event_keyframes<br/>PySceneDetect, all tags kept"]
+        k05["05_keyframe_noise<br/>Qwen2-VL, optional"]
+        k04 -.-> k05
+    end
+
+    s03 --> s04
+    s03 --> k04
+    raw --> k04
+    mapkf[/"aux_map_keyframes"/] --> k04
+    s01 --> meta[/"aux_whisper_metadata"/]
+    meta --> k04
+
+    s08 <-.->|"join on video_id + content event order"| k04
 ```
 
 `04_corrected` and `04_event_keyframes` are parallel branches of stage 03. `04_event_keyframes` also reads the source videos, `aux_map_keyframes` and `aux_whisper_metadata`.
@@ -213,6 +238,8 @@ The notebooks in `dataset/pipeline/` are simplified versions of the code used to
 
 Because of the data size, processing on Kaggle was split by group, and the outputs were then combined and published as Kaggle datasets. Input paths, group settings and merge steps may need to be adapted before running. To use the data itself, download the pinned versions.
 
+The LLM stages call Gemini 3.6 Flash through `kaggle_benchmarks`, using the free quota for verified Kaggle accounts (USD 10/day, USD 100/month at the time of building). To call the Gemini API or another provider instead, replace the `llm.prompt(...)` calls and the `@kbench.task` wrapper. The processing logic can stay the same. For stages 02 and 07, fill `build_prompt` with the matching file from `dataset/prompts/`.
+
 ### Recorded cost
 
 | Stage | Hours | USD |
@@ -222,7 +249,7 @@ Because of the data size, processing on Kaggle was split by group, and the outpu
 | 04_corrected | 20.1* | 53.64 |
 | 04_event_keyframes (GPU) | 55.59 | not recorded |
 | 05_event_summarized | 56.0* | 133.93 |
-| 05_keyframe_noise (GPU) | 968.85 | not recorded |
+| 05_keyframe_noise (GPU) † | 968.85 | not recorded |
 | 06 | 0.9 | 7.02 |
 | 07 | 55.8* | 133.41 |
 | 08 | 0.6 | 5.98 |
@@ -230,7 +257,7 @@ Because of the data size, processing on Kaggle was split by group, and the outpu
 
 \* Includes sleep between API calls, so it overstates processing time. Hours are cumulative, not wall-clock.
 
-\* **Stage 05_keyframe_noise is optional.** It was an experiment and no later stage depends on it. It took 968.85 GPU hours to flag 1.83% of frames (2.42% in news groups, under 1% elsewhere), and label accuracy has not been measured. The released labels are available for download, so there is no need to re-run it to use them. If you apply it to new data, consider running only the groups where transitions matter, or batching the inference (the notebook processes one image at a time).
+† **Stage 05_keyframe_noise is optional.** It was an experiment and no later stage depends on it. It took 968.85 GPU hours to flag 1.83% of frames (2.42% in news groups, under 1% elsewhere), and label accuracy has not been measured. The released labels are available for download, so there is no need to re-run it to use them. If you apply it to new data, consider running only the groups where transitions matter, or batching the inference (the notebook processes one image at a time).
 
 ## Known limitations
 

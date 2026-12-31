@@ -1,0 +1,5 @@
+faster-whisper
+demucs
+transformers
+accelerate
+bitsandbytes
