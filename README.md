@@ -2,7 +2,9 @@
 
 > Interactive video retrieval system — hỗ trợ 3 kiểu tìm kiếm (frame, chuỗi sự kiện theo thời gian, sự kiện được nhắc tới trong transcript) trên bộ dữ liệu 840 video (đa chủ đề: tin tức, thi đấu, dạy học, phim tài liệu...) của Hội thi AI Challenge HCMC 2026, kèm công cụ duyệt/xác nhận nhanh theo video.
 
-![SceneSeek Demo](https://github.com/ThuyHaLE/SceneSeek/blob/main/SceneSeek-Demo-compressed.gif)
+> **Phiên bản:** bản hoàn thiện sau cuộc thi là [`2.0.1`](https://github.com/ThuyHaLE/SceneSeek/releases/tag/2.0.1). Nhánh `main` đang được dùng để phát triển tiếp (xem [Roadmap](#️-roadmap)).
+
+<!-- TODO: thêm GIF demo. Link cũ trỏ tới SceneSeek-Demo-compressed.gif, file này không có trong repo. -->
 
 ## ✨ Features
 
@@ -70,76 +72,77 @@ Chi tiết thuật toán, schema, và các quyết định thiết kế xem tạ
 
 ## 📦 Dataset
 
-- **Nguồn**: bộ dữ liệu 840 video dùng cho **Hội thi Thử thách Trí tuệ Nhân tạo (AI Challenge) Thành phố Hồ Chí Minh năm 2026**.
-- **Nội dung**: đa dạng chủ đề — tin tức thời sự, cuộc thi múa lân, dạy nấu ăn, ôn thi online, phim tài liệu ngắn theo nhiều chủ đề khác nhau...
-- Định dạng dữ liệu: keyframe theo video (`video_ID`, `frame_ID`, `frame_idx`, `time_in_seconds`...) + transcript đã segment thành event theo từng video (`event_id` được chuẩn hoá lại thành local/gap-free per video ngay khi khởi động — xem chi tiết tại `docs/ARCHITECTURE.md` §2.4).
-- Cấu hình đường dẫn dữ liệu/model tại `config/databases.json` (FAISS index, encoded frames, BM25, vocab, query cache) và `config/models.json` (model identifier). Đổi dataset/model chỉ cần sửa 2 file JSON này, không cần sửa code loader.
-- Pipeline tạo ra các file trong `static/databases/...` (build FAISS index, encode frames, tạo BM25 index, vocab): `__TODO: mô tả notebook/script build-database dùng để tạo các file này__`
+- **Nguồn**: 840 video do BTC cung cấp cho **AI Challenge HCMC 2026**. Video `L25_V029` bị hỏng nên không nằm trong database.
+- **Nội dung**: tin tức thời sự, múa lân, dạy nấu ăn, ôn thi online, phim tài liệu ngắn...
+- **Định dạng**: keyframe theo video (`video_ID`, `frame_ID`, `frame_idx`, `time_in_seconds`...) và transcript đã chia thành event. `event_id` được đánh số lại liên tục theo từng video khi khởi động (xem [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §2.4).
+- **Cấu hình**: đường dẫn dữ liệu ở `config/databases.json`, tên model ở `config/models.json`.
+- **Cách tạo database**: repo chưa kèm script tạo index từ video thô. Các file đã build sẵn được tải từ Google Drive (xem bên dưới).
+
+[ViVidEvent](vividevent/README.md) là dataset được xây dựng sau cuộc thi, có chứa các video này (nhóm L21-a đến L30-a). SceneSeek `2.0.1` **không** dùng ViVidEvent.
 
 ## ⚙️ Yêu cầu hệ thống
 
-- **Hệ điều hành**: Windows 10/11, macOS, hoặc Linux
-- **CPU**: tối thiểu 4 nhân (khuyến nghị 8+ nhân để hiệu năng tốt hơn)
-- **RAM**: tối thiểu 8GB (khuyến nghị 16GB+)
-- **Dung lượng ổ đĩa**: tối thiểu 12GB cho database và cài đặt
-- **Python**: 3.9 trở lên
-- **Kết nối Internet**: cần thiết để tải các file database
-
-> **Lưu ý**: SceneSeek được tối ưu để chạy trên CPU thông thường, không bắt buộc cần GPU.
+- Windows 10/11, macOS hoặc Linux
+- CPU tối thiểu 4 nhân (khuyến nghị 8+), không bắt buộc GPU
+- RAM tối thiểu 8GB (khuyến nghị 16GB+)
+- Ổ đĩa trống tối thiểu 12GB
+- Python 3.9+, Node.js 18+
+- Internet để tải database và model
 
 ## 🚀 Getting Started
 
-### Cách 1 — Thử nhanh trên Google Colab
- 
-Không cần cài đặt gì, chạy thử ngay trên trình duyệt:
- 
+### Cách 1: Google Colab
+
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ThuyHaLE/SceneSeek/blob/main/app_notebook.ipynb)
- 
-**Trước khi chạy notebook**, bạn cần chuẩn bị 1 ngrok authtoken để notebook có thể expose server ra 1 URL public truy cập được (vì Colab không cho truy cập trực tiếp vào localhost):
- 
-1. Tạo tài khoản free tại [ngrok.com](https://ngrok.com), vào Dashboard → **Your Authtoken** để lấy token.
-2. Trong Colab, bấm icon 🔑 (Secrets) ở sidebar trái → **Add new secret**:
-   - Name: `NGROK_API_KEY`
-   - Value: dán authtoken vừa copy
-   - **Bật toggle "Notebook access"** cho secret này (nếu quên bước này, notebook sẽ báo lỗi không đọc được secret dù đã tạo).
-3. Chạy notebook như bình thường — cell cuối sẽ in ra 1 URL public (dạng `https://xxxx.ngrok-free.app`), đây là link để truy cập SceneSeek từ trình duyệt.
-> **Lưu ý**: giữ cell đang chạy (không đóng tab/ngắt kết nối) — tunnel sẽ đóng ngay khi cell dừng.
 
-### Cách 2 — Cài đặt local đầy đủ
+1. Tạo tài khoản [ngrok](https://ngrok.com) và lấy **Authtoken**.
+2. Trong Colab, mở 🔑 **Secrets**, thêm `NGROK_API_KEY` và bật **Notebook access**.
+3. Chạy lần lượt các cell. Cell khởi động server in ra URL public; giữ cell đó chạy trong lúc dùng.
+
+### Cách 2: Chạy local
+
+**1. Cài đặt**
 
 ```bash
-# Clone SceneSeek repository
-!git clone https://github.com/ThuyHaLE/SceneSeek.git
-%cd SceneSeek
-
-# Cài đặt backend
-cd backend
+git clone https://github.com/ThuyHaLE/SceneSeek.git
+cd SceneSeek
 pip install -r requirements.txt
-
-# Cài đặt frontend
-cd ../sceneseek-frontend
-npm install
+pip install sentence-transformers psutil gdown
 ```
 
-#### Build index (chạy 1 lần, hoặc khi dataset thay đổi)
-
-Các file index/embedding (FAISS `.bin`, `encoded_frames.pt`, BM25 `.pkl`, vocab...) được tạo sẵn từ notebook/script build-database và đặt vào các đường dẫn khai báo trong `config/databases.json`. Khi backend khởi động (`uvicorn main:app`), `model_state.py` tự động load toàn bộ 1 lần duy nhất — không cần chạy thêm bước "build index" riêng trước khi start server, miễn là các file trong `config/databases.json` đã tồn tại đúng đường dẫn.
-
-`__TODO: nếu có script/notebook riêng để TẠO các file index này từ video thô, ghi rõ lệnh chạy tại đây (VD: build-database.ipynb).__`
-
-#### Chạy ứng dụng
+**2. Tải dữ liệu** (chạy ở thư mục gốc của repo)
 
 ```bash
-# Terminal 1: backend
-cd backend
-uvicorn main:app --reload
+gdown 1djbpqHmyPDLe-a-9P4vQ8f498JjoWCIU   # key_frame_folder_reduced.zip
+gdown 1KsC0QJ30kpq6OBTUwKOxj7OGOUgPjMfq   # encoded-frames.zip
+gdown 1T2EmIsvPm4Ihyr0HxthnBQaLtDyWbiAD   # merged-index-hnsw-jinaclipv2-v0.zip
+gdown 1WrgL7ohaMpL8c32xA6TXysZZS1vCBiTj   # combined_event_transcripts.zip
+gdown 1DlwFzz3CwXTaUrqS73ILPLJmZcwKJWMx   # indexflatip.zip
+gdown 12ARLXa2JoR3eUg3FrdrTeysfTWGC4L6S   # faiss-index-bm25_flatip-dangvantuan.zip
 
-# Terminal 2: frontend
-cd sceneseek-frontend
-npm run dev
+unzip -q key_frame_folder_reduced.zip -d static/images/key_frame_folder_reduced/
+unzip -q encoded-frames.zip -d static/databases/jinaclipv2_encoded_frames/
+unzip -q merged-index-hnsw-jinaclipv2-v0.zip -d static/databases/faiss-index-hnsw-jinaclipv2/
+unzip -q combined_event_transcripts.zip -d static/databases/combined_event_transcripts/
+unzip -q indexflatip.zip -d static/databases/faiss-index-flatip-dangvantuan/
+unzip -q faiss-index-bm25_flatip-dangvantuan.zip -d static/databases/faiss-index-bm25_flatip-dangvantuan/
 ```
 
-Truy cập: `http://localhost:5173` (hoặc port frontend đang dùng). Nếu backend chưa chạy hoặc route chưa implement (trả 501), frontend tự động fallback sang mock data — vẫn xem được UI mà không cần backend sẵn sàng 100%.
+Trên Windows không có `unzip`, hãy giải nén thủ công vào đúng các thư mục trên.
+
+**3. Build frontend và chạy**
+
+```bash
+cd sceneseek-frontend
+npm install
+npm run build
+cd ..
+uvicorn app:app --port 8000
+```
+
+Truy cập `http://localhost:8000`.
+
+**Khi phát triển frontend:** chạy backend như trên, rồi mở terminal khác chạy `npm run dev` trong `sceneseek-frontend` (port `3000`, `/api` được proxy sang `8000`).
 
 ## 💡 Usage
 
@@ -149,15 +152,29 @@ Truy cập: `http://localhost:5173` (hoặc port frontend đang dùng). Nếu ba
 4. Trên kết quả, click 🔍 ở 1 frame để tìm các frame tương tự (Similar Frame Search).
 5. Dùng **Data Browser** hoặc **Event Browser** để xác nhận lại chuỗi frame/transcript trước khi chốt kết quả cuối.
 
-## ⚠️ Known Limitations / Roadmap
+## ⚠️ Known Limitations
 
-- [ ] `displayOption` bị bỏ qua ở Type 2 (frontend hard-code `sort_by_frame_index`) — chưa cho user tuỳ chỉnh.
-- [ ] `/api/search/{type}/refine` (relevance feedback re-rank) đang gọi từ frontend nhưng `__TODO: xác nhận đã implement ở backend chưa__`.
-- [ ] Keyword suggestion hiện chỉ rule-based, giới hạn bởi độ phủ của `vocab` — chưa suy luận được từ đồng nghĩa/liên quan.
-- [ ] **Keyword input cho Type 1/2** — backend Type 1 đã có sẵn logic (nối keyword vào query), nhưng chưa expose UI vì cần thiết kế cách "boost" keyword hợp lý trong không gian text-image (khác với text-text ở Type 3). Dự kiến phát triển sau khi có thời gian đánh giá chất lượng.
-- [ ] `__TODO: liệt kê giới hạn khác nếu có__`
+- **Refine chưa được implement ở backend.** Ba route `/api/search/{type}/refine` trả 501, frontend sẽ hiển thị kết quả giả lập bị xáo trộn. Đừng dựa vào kết quả của nút refine.
+- Frontend cũng dùng mock data khi backend không chạy, nên có UI chưa có nghĩa là backend đã hoạt động.
+- Like/dislike chỉ lưu trong bộ nhớ, mất khi restart server.
+- `displayOption` không có tác dụng ở Type 2.
+- Keyword suggestion chỉ dùng rule-based, giới hạn bởi độ phủ của `vocab`.
+- Ô keyword chỉ có ở Type 3.
+
+## 🗺️ Roadmap
+
+Các mục dưới đây là kế hoạch, **chưa** được thực hiện.
+
+- [ ] Bộ đánh giá cho cả 3 loại search (Recall@k, thời gian phản hồi)
+- [ ] Baseline: `2.0.1` chạy trên dữ liệu ViVidEvent, giới hạn ở 840 video chung
+- [ ] Cải tiến Type 3 với `text`, `summary`, `keywords` của ViVidEvent
+- [ ] Lọc keyframe chuyển cảnh và keyframe gần trùng cho Type 1/2
+- [ ] Implement refine ở backend
+- [ ] Mở rộng lên toàn bộ ViVidEvent
 
 ## 📄 License / Acknowledgement
 
-- Models: Jina CLIP v2, dangvantuan (Vietnamese sentence embedding) — `__TODO: ghi rõ nguồn/license từng model__`
-- Dataset: `__TODO__`
+- **Code**: Apache License 2.0, xem [`LICENSE`](LICENSE).
+- **Jina CLIP v2**: [CC BY-NC 4.0](https://huggingface.co/jinaai/jina-clip-v2), không dùng cho mục đích thương mại.
+- **Vietnamese embedding**: [dangvantuan/vietnamese-embedding](https://huggingface.co/dangvantuan/vietnamese-embedding), xem license trên model card.
+- **Dataset**: video do BTC AI Challenge HCMC cung cấp, không thuộc phạm vi license của repo này.
