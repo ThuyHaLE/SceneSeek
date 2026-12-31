@@ -37,11 +37,14 @@ def load_model(model_name='jina-clip-v2', config_path=CONFIG_PATH):
     # Extract the actual model identifier/path from the config entry
     model_path = model_configs[model_name]["model_name"]
 
+    dtype = torch.float16 if device == "cuda" else torch.bfloat16
+    # dtype = torch.float16 if device == "cuda" else torch.float32
+
     if model_name == "jina-clip-v2":
         model = AutoModel.from_pretrained(
             model_path,
             trust_remote_code=True,
-            torch_dtype=torch.float16 if device == "cuda" else torch.float32,
+            torch_dtype=dtype,
             low_cpu_mem_usage=False if device == "cuda" else True,
         )
         model = model.to(device)
