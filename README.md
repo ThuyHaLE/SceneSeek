@@ -1,6 +1,6 @@
 # SceneSeek
 
-> Interactive video retrieval system — hỗ trợ 3 kiểu tìm kiếm (frame, chuỗi sự kiện theo thời gian, sự kiện được nhắc tới trong transcript) trên bộ dữ liệu 838 video (đa chủ đề: tin tức, thi đấu, dạy học, phim tài liệu...) của Hội thi AI Challenge HCMC 2026, kèm công cụ duyệt/xác nhận nhanh theo video.
+> Interactive video retrieval system — hỗ trợ 3 kiểu tìm kiếm (frame, chuỗi sự kiện theo thời gian, sự kiện được nhắc tới trong transcript) trên bộ dữ liệu 840 video (đa chủ đề: tin tức, thi đấu, dạy học, phim tài liệu...) của Hội thi AI Challenge HCMC 2026, kèm công cụ duyệt/xác nhận nhanh theo video.
 
 ![SceneSeek Demo](https://github.com/ThuyHaLE/SceneSeek/blob/main/SceneSeek-Demo-compressed.gif)
 
@@ -70,7 +70,7 @@ Chi tiết thuật toán, schema, và các quyết định thiết kế xem tạ
 
 ## 📦 Dataset
 
-- **Nguồn**: bộ dữ liệu 838 video dùng cho **Hội thi Thử thách Trí tuệ Nhân tạo (AI Challenge) Thành phố Hồ Chí Minh năm 2026**.
+- **Nguồn**: bộ dữ liệu 840 video dùng cho **Hội thi Thử thách Trí tuệ Nhân tạo (AI Challenge) Thành phố Hồ Chí Minh năm 2026**.
 - **Nội dung**: đa dạng chủ đề — tin tức thời sự, cuộc thi múa lân, dạy nấu ăn, ôn thi online, phim tài liệu ngắn theo nhiều chủ đề khác nhau...
 - Định dạng dữ liệu: keyframe theo video (`video_ID`, `frame_ID`, `frame_idx`, `time_in_seconds`...) + transcript đã segment thành event theo từng video (`event_id` được chuẩn hoá lại thành local/gap-free per video ngay khi khởi động — xem chi tiết tại `docs/ARCHITECTURE.md` §2.4).
 - Cấu hình đường dẫn dữ liệu/model tại `config/databases.json` (FAISS index, encoded frames, BM25, vocab, query cache) và `config/models.json` (model identifier). Đổi dataset/model chỉ cần sửa 2 file JSON này, không cần sửa code loader.
