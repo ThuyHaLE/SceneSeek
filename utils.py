@@ -8,7 +8,7 @@ without depending on app.py (avoiding circular import).
 """
 
 import math
-
+from pathlib import PurePosixPath
 
 def parse_timestamp(ts: str) -> float:
     """
@@ -29,14 +29,15 @@ def parse_timestamp(ts: str) -> float:
         return 0.0
 
 
-def build_thumbnail_url(frame_path: str) -> str:
-    """
-    'key_frame_folder_videos-l13/keyframe_L13_V001/0000207_8.3.jpg'
-    → '/static/images/key_frame_folder_reduced/key_frame_folder_videos-l13_reduced/keyframe_L13_V001/0000207_8.3.webp'
-    """
-    folder, rest = frame_path.split("/", 1)
-    new_path = f"{folder}_reduced/{rest}".replace(".jpg", ".webp")
-    return f"/static/images/key_frame_folder_reduced/{new_path}"
+def reduced_path(frame_path: str) -> str:
+    """'group/video/x.jpg' -> 'group_reduced/video/x.webp'"""
+    group, rest = frame_path.split("/", 1)
+    return f"{group}_reduced/{PurePosixPath(rest).with_suffix('.webp')}"
+
+
+def build_thumbnail_url(frame_path: str, folder_path: str) -> str:
+    # folder_path dạng 'static/images/...' tính từ gốc project
+    return f"/{folder_path.strip('/')}/{reduced_path(frame_path)}"
 
 
 def paginate(items: list, page: int, per_page: int) -> dict:

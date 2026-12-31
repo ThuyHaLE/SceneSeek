@@ -13,23 +13,20 @@ Note: if running multiple workers (uvicorn --workers N / gunicorn),
       the original combined app.py would behave the same way).
 """
 
-import json
-import os
 import re
 from typing import Any, Dict, List
-
+from database.db_init import load_keyframes, get_keyframe_folder
 from utils import build_thumbnail_url, parse_timestamp
 
 # ---------------------------------------------------------------------------
-# Load annotation (~200k items) — run once when module is imported
+# Load annotation (~320k items) — run once when module is imported
 # ---------------------------------------------------------------------------
 
-_ANNOTATION_PATH = os.path.join(
-    os.getcwd(), "static", "images", "key_frame_folder_reduced",
-    "combined_keyframe_annotation.json"
-)
-with open(_ANNOTATION_PATH, encoding="utf-8") as _f:
-    _raw = json.load(_f)
+_FOLDER = get_keyframe_folder()
+_raw = load_keyframes()
+#sample {"0": {'frame_ID': 0, 'frame_idx': 284, 
+# 'frame_path': 'key_frame_folder_videos-l01/keyframe_L01_V001/L01_V001_284_11.38.jpg', 
+# 'video_ID': 'L01_V001', 'timestamp': '0:00:11.380000', 'time_in_seconds': 11.379999999999999}}
 
 # Flatten into list with db_idx, normalize field names, pre-compute
 # timestamp_sec and thumbnail URL at loading time → avoid transform repeat at each request.
@@ -46,9 +43,11 @@ for _k, _v in _raw.items():
         "frame_idx":     _v["frame_idx"],
         "frame_path":    _v["frame_path"],
         "timestamp":     _v["timestamp"],
-        "thumbnail":     build_thumbnail_url(_v["frame_path"]),
+        "thumbnail":     build_thumbnail_url(_v["frame_path"], _FOLDER),
         "timestamp_sec": _v.get("time_in_seconds", parse_timestamp(_v["timestamp"])),
     })
+
+del _raw, _k, _v
 
 # Lookup O(1) by db_idx / frame_path — use for similar-search
 FRAME_BY_ID: Dict[int, dict] = {item["db_idx"]: item for item in ALL_FRAMES}

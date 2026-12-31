@@ -30,6 +30,29 @@ def load_annotation(info_dict_path):
         logger.error(f"Error loading annotation from {info_dict_path}: {e}")
         return None
 
+def get_keyframe_folder(database_name='keyframes', config_path=CONFIG_PATH):
+    db_configs = load_database_configs(config_path)
+    if database_name not in db_configs:
+        raise ValueError(
+            f"Unsupported database name '{database_name}'. "
+            f"Choose one of: {list(db_configs.keys())}"
+        )
+    return db_configs[database_name]['folder_path']
+
+def load_keyframes(database_name='keyframes', config_path=CONFIG_PATH):
+    db_configs = load_database_configs(config_path)
+    if database_name not in db_configs:
+        raise ValueError(
+            f"Unsupported database name '{database_name}'. "
+            f"Choose one of: {list(db_configs.keys())}"
+        )
+
+    annotation_path = db_configs[database_name]['annotation_path']
+    with open(annotation_path, encoding="utf-8") as f:
+        annotation = json.load(f)
+    logger.info(f"Load annotation {annotation_path}: DONE!")
+    return annotation
+    
 def faiss_database_processing(database_name='hnsw_jinaclipv2', config_path=CONFIG_PATH):
     num_threads = multiprocessing.cpu_count()
     logger.info(f"Number of threads: {num_threads}")

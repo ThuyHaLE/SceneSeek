@@ -25,7 +25,6 @@ from typing import List, Optional
 import model_state
 from tools.faiss_retrieval import k_image_search
 from tools.query_encoding import encode_texts
-from utils import build_thumbnail_url
 import math
 from pyvi import ViTokenizer, ViPosTagger
 import numpy as np
@@ -40,24 +39,20 @@ IMAGE_INFO_DICT does NOT overlap with db_idx in state.ALL_FRAMES.
 If they do overlap, you can skip this join step and use info["frame_ID"] directly.
 """
 
-try:
-    import state
-    _FRAME_PATH_TO_DB_IDX = {
-        item["frame_path"]: item["db_idx"] for item in state.ALL_FRAMES
+def _enrich(frame: dict, dist: float, idx: int) -> dict:
+    """Đổi frame của state sang tên field gốc mà phần còn lại đang dùng."""
+    return {
+        "video_ID": frame["video_id"],
+        "frame_ID": frame["frame_id"],
+        "frame_idx": frame["frame_idx"],
+        "frame_path": frame["frame_path"],
+        "timestamp": frame["timestamp"],
+        "time_in_seconds": frame["timestamp_sec"],
+        "db_idx": frame["db_idx"],
+        "thumbnail": frame["thumbnail"],
+        "faiss_idx": int(idx),
+        "distance": float(dist),
     }
-except Exception:
-    # Allow this file to run independently in a notebook without state.py
-    _FRAME_PATH_TO_DB_IDX = {}
-
-
-def _enrich(info: dict, dist: float, idx: int) -> dict:
-    """Add faiss_idx, distance, db_idx, thumbnail to a result record."""
-    info = dict(info)
-    info["faiss_idx"] = int(idx)
-    info["distance"] = float(dist)
-    info["db_idx"] = _FRAME_PATH_TO_DB_IDX.get(info.get("frame_path"))
-    info["thumbnail"] = build_thumbnail_url(info["frame_path"])
-    return info
 
 
 def _video_ranking_score(frame_info: list, k_nums: int, higher_is_better: bool = False) -> float:
@@ -153,7 +148,7 @@ def search_hnsw_jinaclipv2_batch(
         for dist, idx in zip(q_dist, q_idx):
             if idx == -1:
                 continue
-            info = info_dict[str(idx)]
+            info = info_dict[int(idx)] # old: info_dict[str(idx)]
             results.append(_enrich(info, dist, idx))
         all_results.append(results)
     return all_results
