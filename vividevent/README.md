@@ -53,11 +53,9 @@ Topic labels were assigned by humans from the video content (`thuyhalt/map-video
 
 **License.**
 
-- Source videos and keyframe maps: **TODO** (add the organizers' terms of use, and confirm that redistribution is allowed).
-- Derived annotations (transcripts, events, summaries, keywords): **TODO** (choose a license compatible with the source terms).
-- Code and prompts: **TODO**.
-
-Until these are settled, no permission to reuse or redistribute should be assumed.
+- Code and prompts: Apache License 2.0.
+- Annotations created for this project (transcripts, events, tags, summaries, keywords, keyframe records and noise labels): CC BY-NC-SA 4.0. This covers only our contribution and grants no rights to the underlying video content.
+- Source videos, keyframe maps and keyframe images: not redistributed and not covered by the licenses above. Obtain the videos and maps from the AIC organizers.
 
 ## Citation / Acknowledgement
 

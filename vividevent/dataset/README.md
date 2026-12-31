@@ -50,7 +50,7 @@ flowchart TD
 
 | Stage | What it does | Method | Kaggle slug | Pinned |
 |---|---|---|---|---|
-| `00_raw_videos` | Source MP4 | none | per group, see `groups.<id>.slug` | 1 |
+| `00_raw_videos` | Source MP4 | none | private, not redistributed | 1 |
 | `01_whisper` | Word-level transcript | Demucs `mdx_extra` + Whisper large-v3 | `halett/collected-video-transcripts` | 4 |
 | `02_grouped` | Groups segments into events | Gemini 3.6 Flash | `halett/collected-event-transcripts` | 1 |
 | `03_grouped_revised` | Fixes boundaries, adds tags | Manual revision | `halett/revised-event-transcripts` | 2 |
@@ -64,27 +64,29 @@ flowchart TD
 
 `04_event_keyframes` datasets:
 
-| Content | Slug | Pinned |
-|---|---|---|
-| Images, part 1 | `thuyhalt/scenedetect-keyframes-folder-01-06` | 2 |
-| Images, part 2 | `thuyhalt/scenedetect-keyframes-folder-07-12` | 2 |
-| Images, part 3 | `thuyhalt/scenedetect-keyframes-folder-13-18` | 1 |
-| Images, part 4 | `thuyhalt/scenedetect-keyframes-folder-19-26b` | 2 |
-| Images, part 5 | `thuyhalt/scenedetect-keyframes-folder-26c-30` | 1 |
-| Combined annotation | `halett/scenedetect-keyframes-annotation` | 2 |
-| Per-video records | `halett/event-keyframe-transcripts` | 4 |
+| Content | Slug | Pinned | Note |
+|---|---|---|---|
+| Images, part 1 | `thuyhalt/scenedetect-keyframes-folder-01-06` | 2 | private, not redistributed |
+| Images, part 2 | `thuyhalt/scenedetect-keyframes-folder-07-12` | 2 | private, not redistributed |
+| Images, part 3 | `thuyhalt/scenedetect-keyframes-folder-13-18` | 1 | private, not redistributed |
+| Images, part 4 | `thuyhalt/scenedetect-keyframes-folder-19-26b` | 2 | private, not redistributed |
+| Images, part 5 | `thuyhalt/scenedetect-keyframes-folder-26c-30` | 1 | private, not redistributed |
+| Combined annotation | `halett/scenedetect-keyframes-annotation` | 2 | public |
+| Per-video records | `halett/event-keyframe-transcripts` | 4 | public |
 
 Auxiliary datasets:
 
 | Dataset | Content | Slug | Pinned |
 |---|---|---|---|
-| `aux_map_keyframes` | Keyframe map CSVs from the organizers | `halett/map-keyframes` | 1 |
+| `aux_map_keyframes` | Keyframe map CSVs from the organizers | private, not redistributed | 1 |
 | `aux_whisper_metadata` | Aggregated Whisper metadata | `halett/metadata-whisper-transcripts` | 2 |
 | `aux_map_video_topic` | Video to topic mapping | `thuyhalt/map-video-topic` | 1 |
 
 Dataset URLs follow `https://www.kaggle.com/datasets/{slug}`. Use the pinned versions for reproducibility. Full details are in `dataset/manifest/dataset_metadata.json`.
 
 **Keyframes.** 1,471 keyframe CSVs from the organizers are in scope. 1,439 match a video and 32 (in L25-a) have none. These CSVs are maps only. Keyframe images are produced by `04_event_keyframes`.
+
+**Availability.** Source videos, keyframe images and the organizers' keyframe maps (`aux_map_keyframes`) are private and not redistributed. Obtain the videos and maps from the AIC organizers. Keyframe images can be regenerated with `04_extract_keyframes_by_event.ipynb`. See the `visibility` field in the manifest.
 
 ## Schema
 
@@ -215,7 +217,7 @@ The extraction notebook uses their `pts_time` (seconds), `fps` and `frame_idx` c
 
 An exact rebuild is not possible: stage 03 was revised by hand and LLM outputs can vary between runs. To reproduce the released data, download the pinned versions. The main steps of the pipeline are:
 
-1. **Get the videos** from the per-group Kaggle datasets (178.76 GB).
+1. **Get the videos** from the AIC organizers (178.76 GB). The videos are not redistributed with this dataset. File names follow `{video_id}.mp4`.
 2. **Transcribe (01)** with `01_whisper.ipynb`. Separate vocals with Demucs `mdx_extra`, then run faster-whisper with these settings:
    - `large-v3`, `language="vi"`, `compute_type="float16"`, `beam_size=5`, `temperature=0.0`
    - `word_timestamps=True`, `condition_on_previous_text=False`

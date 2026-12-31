@@ -65,7 +65,8 @@
       "cost_usd": "Chi phí gọi API (USD); null nếu không áp dụng hoặc chưa ghi nhận.",
       "missing": "Stage không có khối resources là chưa đo hoặc không áp dụng (dữ liệu gốc, dữ liệu gán hoặc chỉnh sửa thủ công)."
     },
-    "multi_dataset_stage": "Stage gồm nhiều dataset thì slug, pinned_version, size_mb và num_files là object cùng bộ key; kaggle_url_template áp dụng cho từng slug."
+    "multi_dataset_stage": "Stage gồm nhiều dataset thì slug, pinned_version, size_mb và num_files là object cùng bộ key; kaggle_url_template áp dụng cho từng slug.",
+    "visibility": "public: tải được từ Kaggle. private: không phát hành lại; video và map keyframe lấy từ BTC."
   },
 
   "groups": {
@@ -116,6 +117,7 @@
       "inherits_from": null,
       "adds_fields": {},
       "slug": "see groups.<group>.slug",
+      "visibility": "private", 
       "version": "latest",
       "pinned_version": 1,
       "format": "mp4",
@@ -147,6 +149,7 @@
       "inherits_from": null,
       "adds_fields": {},
       "slug": "halett/map-keyframes",
+      "visibility": "private", 
       "version": "latest",
       "pinned_version": 1,
       "format": "csv",
@@ -212,6 +215,7 @@
         "segments[].words[].prob": "Độ tin cậy của từ do Whisper ước lượng (0 đến 1)."
       },
       "slug": "halett/collected-video-transcripts",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 4,
       "format": "json",
@@ -254,6 +258,7 @@
       "inherits_from": null,
       "adds_fields": {},
       "slug": "halett/metadata-whisper-transcripts",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 2,
       "format": "json",
@@ -276,6 +281,7 @@
       "inherits_from": null,
       "adds_fields": {},
       "slug": "thuyhalt/map-video-topic",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 1,
       "format": "csv",
@@ -305,6 +311,7 @@
         "events[].text_lst": "Danh sách text của các segment đó."
       },
       "slug": "halett/collected-event-transcripts",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 1,
       "format": "json",
@@ -343,6 +350,7 @@
         "events[].tag": "Phân loại event: content, intro/outro hoặc ads (xem definitions.event_tag_values)."
       },
       "slug": "halett/revised-event-transcripts",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 2,
       "format": "json",
@@ -384,6 +392,7 @@
         "events[].correct_status": "Trạng thái hiệu đính của từng event; dùng để kiểm tra ép success ở cấp video, bị bỏ từ 05_event_summarized."
       },
       "slug": "thuyhalt/corrected-event-transcripts",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 1,
       "format": "json",
@@ -445,13 +454,18 @@
         "keyframes_annotation":"halett/scenedetect-keyframes-annotation",
         "keyframes_transcripts": "halett/event-keyframe-transcripts"
       },
+      "visibility": {
+        "keyframes_folders": "private",
+        "keyframes_annotation": "public",
+        "keyframes_transcripts": "public"
+      },
       "version": "latest",
       "pinned_version": {
         "keyframes_folders": {
-          "part-1": 2,
-          "part-2": 2,
+          "part-1": 1,
+          "part-2": 1,
           "part-3": 1,
-          "part-4": 2,
+          "part-4": 1,
           "part-5": 1
         },
         "keyframes_annotation": 2,
@@ -521,6 +535,7 @@
         "events[].summary_status": "Trạng thái tóm tắt của từng event: success | failed | skipped (text rỗng)."
       },
       "slug": "thuyhalt/summarized-event-transcripts",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 2,
       "format": "json",
@@ -570,6 +585,7 @@
         "top_types": "3 giá trị type xuất hiện nhiều nhất (chỉ có trong bản JSON). Ở lần chạy đã publish chỉ có một giá trị nên không mang thông tin phân loại."
       },
       "slug": "halett/noise-keyframe-annotation",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 2,
       "format": "json",
@@ -621,6 +637,7 @@
         "transcript_summary": "Bản tóm tắt toàn transcript. Với news_digest (VIDEO_TOPIC = 'Tin tức thời sự') là chuỗi rỗng; khi correct_status khác success (video không có event) là null, do code gán None."
       },
       "slug": "halett/summarized-transcripts",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 6,
       "format": "json",
@@ -657,6 +674,7 @@
         "events[].keywords_status": "Trạng thái trích keywords của từng event: success | failed | skipped (text rỗng)."
       },
       "slug": "halett/event-keyword-transcripts",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 6,
       "format": "json",
@@ -692,6 +710,7 @@
         "transcript_keywords": "Danh sách từ khóa toàn transcript. Với news_digest là []; với video không có event (skipped do correct_status) thì không có field này."
       },
       "slug": "halett/transcript-keyword-transcripts",
+      "visibility": "public", 
       "version": "latest",
       "pinned_version": 3,
       "format": "json",
