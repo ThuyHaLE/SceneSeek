@@ -96,7 +96,7 @@ Chi tiết thuật toán, schema, và các quyết định thiết kế xem tạ
 > 
 ### Cách 1: Google Colab
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ThuyHaLE/SceneSeek/blob/2.0.1/app_notebook.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ThuyHaLE/SceneSeek/blob/main/app_notebook.ipynb)
 
 1. Tạo tài khoản [ngrok](https://ngrok.com) và lấy **Authtoken**.
 2. Trong Colab, mở 🔑 **Secrets**, thêm `NGROK_API_KEY` và bật **Notebook access**.
