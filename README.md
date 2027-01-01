@@ -91,9 +91,12 @@ Chi tiết thuật toán, schema, và các quyết định thiết kế xem tạ
 
 ## 🚀 Getting Started
 
+> **Lưu ý:** hướng dẫn dưới đây dành cho bản `2.0.1`.
+> Nhánh `main` đang chuyển sang database mới và Type 3 chưa hoàn thiện.
+> 
 ### Cách 1: Google Colab
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ThuyHaLE/SceneSeek/blob/main/app_notebook.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ThuyHaLE/SceneSeek/blob/2.0.1/app_notebook.ipynb)
 
 1. Tạo tài khoản [ngrok](https://ngrok.com) và lấy **Authtoken**.
 2. Trong Colab, mở 🔑 **Secrets**, thêm `NGROK_API_KEY` và bật **Notebook access**.
@@ -104,7 +107,7 @@ Chi tiết thuật toán, schema, và các quyết định thiết kế xem tạ
 **1. Cài đặt**
 
 ```bash
-git clone https://github.com/ThuyHaLE/SceneSeek.git
+git clone --branch 2.0.1 https://github.com/ThuyHaLE/SceneSeek.git
 cd SceneSeek
 pip install -r requirements.txt
 pip install sentence-transformers psutil gdown
