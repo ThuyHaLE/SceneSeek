@@ -29,18 +29,10 @@ import math
 from pyvi import ViTokenizer, ViPosTagger
 import numpy as np
 
-"""
-Lookup frame_path -> db_idx, build 1 time when module is imported.
-Used to join FAISS results (which don't have db_idx) back to state.ALL_FRAMES
-(which has db_idx, used for feedback/like-dislike).
-
-IMPORTANT: only use this lookup if you've confirmed that frame_ID in
-IMAGE_INFO_DICT does NOT overlap with db_idx in state.ALL_FRAMES.
-If they do overlap, you can skip this join step and use info["frame_ID"] directly.
-"""
-
 def _enrich(frame: dict, dist: float, idx: int) -> dict:
-    """Đổi frame của state sang tên field gốc mà phần còn lại đang dùng."""
+    """
+    Có thay đổi trong quá trình load all frames stage.py 
+    => Đổi frame của state sang tên field gốc mà phần còn lại đang dùng."""
     return {
         "video_ID": frame["video_id"],
         "frame_ID": frame["frame_id"],
@@ -56,13 +48,16 @@ def _enrich(frame: dict, dist: float, idx: int) -> dict:
 
 
 def _video_ranking_score(frame_info: list, k_nums: int, higher_is_better: bool = False) -> float:
-    """Calculate a ranking score for a video based on the positions and scores of its frames in the original FAISS results list.
+    """Calculate a ranking score for a video based on the positions 
+    and scores of its frames in the original FAISS results list.
     """
     if not frame_info:
         return float('-inf') if higher_is_better else float('inf')
     n = len(frame_info)
     sum_part = sum(
-        ((k_nums - info['position']) / k_nums) * info['score']
+        # Old: ((k_nums - info['position']) / k_nums) * info['score']
+        # Đổi trọng số để frame cuối không bị tính bằng 0
+        ((k_nums - info['position'] + 1) / k_nums) * info['score']
         for info in frame_info
     )
     avg_score = sum_part / n
@@ -71,13 +66,16 @@ def _video_ranking_score(frame_info: list, k_nums: int, higher_is_better: bool =
     return final_score if higher_is_better else -final_score
 
 
-def _group_by_video(results: list, higher_is_better: bool = False) -> list:
+def _group_by_video(results: list) -> list:
     """
     Results (already enriched, in FAISS order: best match first) are grouped by video_ID,
     a ranking_score is calculated for each video, and videos are sorted with the best first.
     Then the results are flattened back into a list of frames (same shape as sort_by_frame_index / sort_by_score), 
     so the frontend doesn't need to know what displayOption is.
     Each frame is tagged with 'video_ranking_score' (the score of the video it belongs to).
+
+    Loại bỏ higher_is_better: bool vì nhánh này chỉ dùng cho group_by_videoid, 
+    mà nhánh này luôn là "càng cao càng tốt" (tức higher_is_better = True).
     """
     k_nums = len(results)
     grouped = {}
@@ -86,11 +84,15 @@ def _group_by_video(results: list, higher_is_better: bool = False) -> list:
 
     video_scores = []
     for video_ID, items in grouped.items():
-        frame_info = [{'position': pos, 'score': r['distance']} for pos, r in items]
-        score = _video_ranking_score(frame_info, k_nums, higher_is_better)
+        # Old: frame_info = [{'position': pos, 'score': r['distance']} for pos, r in items]
+        # Change: đổi distance thành similarity rồi dùng nhánh "càng cao càng tốt"
+        # L2 bình phương của vector đã normalize -> cosine = 1 - d/2
+        frame_info = [{'position': pos, 'score': 1 - r['distance'] / 2}
+                      for pos, r in items]
+        score = _video_ranking_score(frame_info, k_nums, higher_is_better=True)
         video_scores.append((score, items))
 
-    video_scores.sort(key=lambda v: v[0], reverse=higher_is_better)
+    video_scores.sort(key=lambda v: v[0], reverse=True)
 
     flat = []
     for score, items in video_scores:
@@ -194,7 +196,7 @@ def sort_results(results: list, display_option: str) -> list:
     if display_option == "sort_by_score":
         return sorted(results, key=lambda r: r["distance"])
     if display_option == "group_by_videoid":
-        return _group_by_video(results, higher_is_better=False)
+        return _group_by_video(results)
     # "sort_by_frame_index" and all other values: keep the original FAISS order
     return results
 

@@ -11,7 +11,7 @@ POST /api/search/event-mention   — Type 3: Event mentioned in transcript (text
 from fastapi import APIRouter, Depends, HTTPException, Query
 from common import NOT_IMPLEMENTED
 from deps import (
-    get_device, get_jinaclipv2_model, get_jinaclipv2_encoded_frames,
+    get_device, get_jinaclipv2_model, 
     get_hnsw_jinaclipv2_index, get_hnsw_jinaclipv2_info_dict,
     get_flatip_dangvantuan_index, get_flatip_dangvantuan_info_dict,
     get_bm25_flatip_dangvantuan_index, get_bm25_flatip_dangvantuan_info_dict,
@@ -27,6 +27,10 @@ from tools.search_utils import (
     )
 from tools.search_similar import search_similar
 from utils import paginate
+import model_state
+
+LOCAL_ID = {(e["video_id"], e["source_event_id"]): e["event_id"]
+            for e in model_state.ALL_EVENTS}
 
 router = APIRouter(prefix="/api/search", tags=["search"])
 
@@ -111,7 +115,6 @@ def get_similar_frames(
     frame_by_id: dict = Depends(get_frame_by_id),
     frame_by_path: dict = Depends(get_frame_by_path),
     frame_path_to_row: dict = Depends(get_frame_path_to_row),
-    jinaclipv2_encoded_frames=Depends(get_jinaclipv2_encoded_frames),
     info_dict: dict = Depends(get_hnsw_jinaclipv2_info_dict),
 ):
     """
@@ -129,17 +132,16 @@ def get_similar_frames(
             detail=f"Frame db_idx={db_idx} chưa có trong index embedding (lệch dữ liệu)",
         )
 
-    query_encoding = jinaclipv2_encoded_frames[row_idx]
-
-    # Get the top_k most similar frames (excluding itself with cosine similarity = 1) and paginate the results.
-    k = min(top_k + 1, jinaclipv2_encoded_frames.shape[0])
-    scores, indices = search_similar(query_encoding, top_k=k)
+    # Get the top_k most similar frames (excluding itself with cosine similarity = 1) 
+    # and paginate the results.
+    k = min(top_k + 1, model_state.HNSW_JINACLIPV2.index.ntotal)
+    scores, indices = search_similar(row_idx, top_k=k)
 
     items = []
     for score, idx in zip(scores, indices):
         if idx == row_idx:
             continue  # pass the query frame itself
-        frame_path = info_dict[str(idx)]["frame_path"]
+        frame_path = info_dict[int(idx)]["frame_path"] #old: info_dict[str(idx)]["frame_path"]
         frame = frame_by_path.get(frame_path)
         if frame is None:
             continue  # prevent data skew, skip instead of crashing the entire request
@@ -221,8 +223,9 @@ def search_event_mention(
             continue  # event has no resolvable frames -> not usable, drop it
  
         clusters.append({
+            "event_id": LOCAL_ID.get((ev["video_id"], ev["event_id"])), #new
             "video_id": ev["video_id"],
-            "score": ev["score"],
+            "score": ev.get("rrf_score", ev["score"]), #old: "score": ev["score"]
             "frame_count": len(frames),
             "frames": frames,
             # extra context specific to Type 3 (transcript match) — frontend

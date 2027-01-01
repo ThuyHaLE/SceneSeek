@@ -29,19 +29,12 @@ def similarities_calculating(tensor_1,
 
     return similarities, similarity_weights
 
-def search_similar(query_encoding, encoded_frames=None, top_k=50) -> tuple[list[float], list[int]]:
-    """
-    query_encoding: embedding of frame query, shape [D]
-    encoded_frames: embedding of all frames in the database, shape [N, D]
-    """
-
-    # If encoded_frames is not provided, use the preloaded JINACLIPV2_ENCODED_FRAMES from model_state
-    encoded_frames = encoded_frames if encoded_frames is not None else model_state.JINACLIPV2_ENCODED_FRAMES
-
-    # Calculate cosine similarity between the query and each item in the database
-    sims = F.cosine_similarity(query_encoding.unsqueeze(0), encoded_frames, dim=1)  # [N]
-
-    # Get the top-k highest scores
-    top_scores, top_indices = torch.topk(sims, k=top_k)
-
-    return top_scores.tolist(), top_indices.tolist()
+def search_similar(row_idx: int, top_k: int = 50) -> tuple[list[float], list[int]]:
+    # Tận dụng HNSW index để tìm kiếm các vector tương tự với vector tại row_idx 
+    # (thay vì sử dụng riêng encoded_frames.pt như bản cũ)
+    index = model_state.HNSW_JINACLIPV2.index
+    query = index.reconstruct(int(row_idx)).reshape(1, -1)
+    distances, indices = index.search(query, top_k)
+    pairs = [(1 - float(d) / 2, int(i))      # L2 bình phương -> cosine
+             for d, i in zip(distances[0], indices[0]) if i != -1]
+    return [s for s, _ in pairs], [i for _, i in pairs]

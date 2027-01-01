@@ -6,7 +6,7 @@ import psutil
 import state
 from models.model_init import load_model
 from database.db_init import (
-    load_jinaclipv2_encoded_frames, faiss_database_processing,
+    faiss_database_processing,
     load_bm25_flatip_dangvantuan, load_event_transcripts,
     load_keywords_resources, load_bm25_database,
 )
@@ -42,11 +42,6 @@ del _hnsw_info
 HNSW_JINACLIPV2 = VectorDB(index=_hnsw_index, info_dict=state.FRAME_BY_ID)
 FRAME_PATH_TO_ROW: Dict[str, int] = {p: f["db_idx"] for p, f in state.FRAME_BY_PATH.items()}
 _log_mem("hnsw")
-
-JINACLIPV2_ENCODED_FRAMES = load_jinaclipv2_encoded_frames(DEVICE, database_name='jinaclipv2_encoded_frames')
-if len(JINACLIPV2_ENCODED_FRAMES) != len(state.ALL_FRAMES):
-    raise ValueError("encoded_frames lệch số dòng so với annotation")
-_log_mem("encoded_frames")
 
 # ---------- 2. Events ----------
 _transcripts = load_event_transcripts(database_name='all_event_transcripts')

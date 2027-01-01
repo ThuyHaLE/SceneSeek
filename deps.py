@@ -79,10 +79,6 @@ def get_dangvantuan_model():
     return model_state.DANGVANTUAN_MODEL
 
 
-def get_jinaclipv2_encoded_frames():
-    return model_state.JINACLIPV2_ENCODED_FRAMES
-
-
 def get_hnsw_jinaclipv2_index():
     return model_state.HNSW_JINACLIPV2.index
 
