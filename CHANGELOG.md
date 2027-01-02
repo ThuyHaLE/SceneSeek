@@ -13,6 +13,7 @@ Dự án bắt đầu với tên FrameFinderLE (1.x, từ AI Challenge HCMC 2024
 - jina-clip-v2 load bằng `bfloat16` trên CPU để giảm RAM.
 - Similar Frame tìm trên FAISS HNSW thay vì quét `encoded_frames`.
 - Metadata ảnh dùng chung với `state`, không giữ bản thứ hai.
+- Kết quả Event Mention có thêm `event_id` (id local theo video).
 
 ### Fixed
 - `group_by_videoid` xếp hạng sai do trộn L2 distance với trọng số vị trí.
@@ -31,11 +32,11 @@ Bản SceneSeek hoàn thiện sau [bản dự thi AI Challenge HCMC 2026](https:
 
 Xem [release 2.0.1](https://github.com/ThuyHaLE/SceneSeek/releases/tag/2.0.1).
 
----
+## [2.0.0] - 2026-09-05
 
-## Tiền thân: FrameFinderLE
+Bản dự thi AI Challenge HCMC 2026, bản đầu tiên mang tên SceneSeek.
 
-FrameFinderLE được phát triển sau AI Challenge HCMC 2024, kế thừa ý tưởng từ quá trình thi (không phải bản dự thi). SceneSeek kế thừa một phần nhưng là một hệ thống khác.
+Xem [release 2.0.0](https://github.com/ThuyHaLE/SceneSeek/releases/tag/2.0.0).
 
 ## [1.0.1] - 2025-05-17
 ### Added
