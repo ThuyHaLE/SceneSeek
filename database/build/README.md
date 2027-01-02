@@ -8,7 +8,6 @@ Phạm vi hiện tại: Frame Search, Event Boundary, Similar Frame. Phần tran
 | Nội dung | Kaggle slug | Version |
 |---|---|---|
 | Ảnh keyframe (5 phần) | `thuyhalt/scenedetect-keyframes-folder-*` (private) | 2, 2, 1, 2, 1 |
-| Annotation gộp | `halett/scenedetect-keyframes-annotation` | 2 |
 | Nhãn transition (`combined_keyframes.json`) | `halett/noise-keyframe-annotation` | 2 |
 
 Format của `combined_keyframes.json`:
@@ -42,14 +41,17 @@ Tên nhóm lấy theo thư mục (`01`, `30-a`), không suy từ `video_ID`.
 
 ## 2. Quy tắc của SceneSeek
 
-- **Lọc frame:** chỉ giữ frame có `is_transition == False`: 325.453 − 5.944 = **319.509** frame. Frame "unknown" (`is_transition` khác `True`/`False`) cũng bị bỏ.
+- **Nguồn frame:** toàn bộ frame trong `combined_keyframes.json`, sau khi lọc transition.
+- **Lọc frame:** chỉ giữ frame có `is_transition == False`: 325.453 − 5.944 = **319.509** frame. Dữ liệu hiện tại không có frame "unknown".
 - **Ghép nhãn:** theo `frame_path`, không theo key (key của hai file khác nhau).
-- **Nguồn frame:** `[điền: chỉ events[].keyframes hay cả video_keyframes; ads, intro/outro giữ hay bỏ]`
 - **Ảnh hiển thị:** resize còn 70% mỗi chiều (làm tròn xuống), lưu `.webp` quality 30, thư mục nhóm thêm hậu tố `_reduced`. Giữ cả ảnh transition để có thể dùng với annotation gốc hoặc annotation đã lọc.
 
 ## 3. Các bước
 
-Chạy lần lượt các notebook `01_prepare_annotation`, `02_reduce_frames`, `03_encode_jinaclipv2`, `04_build_index` (bước 1–4 tương ứng). Đường dẫn và tham số nằm ở cell `CONFIG` của mỗi notebook.
+> Notebook là bản rút gọn để mô tả pipeline. Dữ liệu thật được xử lý theo từng nhóm trên Kaggle,
+> nên cần chỉnh đường dẫn đầu vào và `GROUPS` trước khi chạy.
+
+Chạy lần lượt các notebook `01_prepare_annotation`, `02_reduce_frames`, `03_encode_jinaclipv2`, `04_build_index` (bước 1–4 tương ứng). `05_export_encoded_frames` là tùy chọn, chỉ dùng khi cần `encoded_frames.pt`.
 
 1. Lọc frame, đánh số lại key từ 0, xuất `combined_keyframe_annotation.json` (các frame giữ lại) và `transition_keyframe_annotation.json` (các frame bị loại).
 2. Giảm dung lượng ảnh theo từng nhóm.
@@ -76,7 +78,8 @@ flowchart TD
     A --> N4
     N4 --> B[/"merged_index_hnsw_jinaclipv2_v0.bin"/]
     N4 --> D[/"image_info_dict.json"/]
-    N4 -. "không bắt buộc" .-> E[/"encoded_frames.pt"/]
+    B -. "không bắt buộc" .-> N5["05. Export encoded frames"]
+    N5 --> E[/"encoded_frames.pt"/]
 ```
 
 ## 4. Đầu ra
@@ -92,7 +95,38 @@ flowchart TD
 
 Dung lượng nén: ảnh (`key_frame_folder_reduced.zip`) 6,75 GB, index (`merged-index-hnsw-jinaclipv2-v0.zip`) 1,49 GB.
 
-> **Ghi chú về `encoded_frames.pt` (zip 1,31 GB):** không còn bắt buộc, vì vector được lấy từ index; bỏ file này giúp giảm nguy cơ tràn RAM. Pipeline vẫn xuất nó: Similar Frame tìm bằng FAISS HNSW là tìm gần đúng, nên kết quả có thể hơi khác so với so sánh trực tiếp trên toàn bộ encoded frames. Nếu đủ RAM thì có thể cân nhắc giữ.
+> **Ghi chú về `encoded_frames.pt` (zip 1,31 GB):** không bắt buộc, vì app lấy vector từ index; bỏ file này giúp giảm nguy cơ tràn RAM. Có thể xuất bằng notebook 05 nếu muốn so sánh chính xác trên toàn bộ vector (FAISS HNSW là tìm gần đúng). Code hiện tại không load file này, muốn dùng thì phải sửa `search_similar`.
+
+### Nếu tự tạo lại database
+
+Nếu không dùng bản build sẵn, cần đặt file đúng đường dẫn và đúng tên khai báo trong `config/databases.json` (đường dẫn tính từ thư mục gốc của repo):
+
+```json
+"keyframes": {
+  "folder_path": "static/images/key_frame_folder_reduced",
+  "annotation_path": "static/images/key_frame_folder_reduced/combined_keyframe_annotation.json"
+},
+"hnsw_jinaclipv2": {
+  "index_type": "hnsw",
+  "index_path": "static/databases/faiss-index-hnsw-jinaclipv2/merged_index_hnsw_jinaclipv2_v0.bin",
+  "info_path": "static/databases/faiss-index-hnsw-jinaclipv2/image_info_dict.json",
+  "hnsw_ef_search": 128
+},
+"jinaclipv2_encoded_frames": {
+  "encoded_frames_path": "static/databases/jinaclipv2_encoded_frames/encoded_frames.pt"
+}
+```
+
+Notebook xuất file vào `/kaggle/working`, nên cần tải về và chép như sau:
+
+| Kết quả notebook | Chép vào |
+|---|---|
+| `combined_keyframe_annotation.json` (01) | `static/images/key_frame_folder_reduced/` |
+| Nội dung `key_frame_folder_reduced/` (02) | `static/images/key_frame_folder_reduced/` |
+| Index và `image_info_dict.json` (04) | `static/databases/faiss-index-hnsw-jinaclipv2/` |
+| `encoded_frames.pt` (05, tùy chọn) | `static/databases/jinaclipv2_encoded_frames/` |
+
+Nếu đổi tên hoặc vị trí file, hãy sửa `config/databases.json` tương ứng. `jinaclipv2_encoded_frames` chỉ cần khi dùng `encoded_frames.pt`.
 
 ## 5. Kiểm tra
 
